@@ -327,23 +327,30 @@ static void test_loopback_lane(uintptr_t base) {
 // simulation harness checks every bump toggled; on the bench, probe them with
 // a scope now. The debug lane only drives a bump, so software can check only
 // that it runs to completion without starving.
+//
+// A link built without the debug lane keeps its registers, which read 0 and
+// drop writes, so a register that doesn't read back says the lane is absent.
 static void test_observation(uintptr_t base) {
   enable_debug_drivers(base, 1);
   pt_wr(base, UCIE_DEBUG_MUX_SEL, UCIE_DEBUG_MUX_TX_DIV_CLK);
   pt_wr(base, UCIE_DEBUG_MUX_SEL + UCIE_DEBUG_MUX_SEL_WIDTH,
         UCIE_DEBUG_MUX_RX_DATA_LSB);
-  pt_wr(base, UCIE_DEBUG_TX_TEST_MODE, UCIE_TX_TEST_MODE_LFSR);
-  pt_wr(base, UCIE_DEBUG_TX_DATA_MODE, UCIE_DATA_MODE_FINITE);
   pt_wr(base, UCIE_DEBUG_TX_PACKETS_TO_SEND, N_PACKETS);
-  pt_wr(base, UCIE_DEBUG_TX_FSM_RST, 1);
-  pt_wr(base, UCIE_DEBUG_TX_EXECUTE, 1);
-  pt_wait_eq(base, UCIE_DEBUG_TX_TEST_STATE, UCIE_TX_TEST_STATE_DONE,
-             "debug TX run");
-  PT_CHECK_EQ("debug TX packets sent", pt_rd(base, UCIE_DEBUG_TX_PACKETS_SENT),
-              N_PACKETS);
-  PT_CHECK_EQ("debug TX FIFO underflow",
-              pt_rd(base, UCIE_TX_DEBUG_FIFO_UNDERFLOW), 0);
-  pt_wr(base, UCIE_DEBUG_TX_FSM_RST, 1);
+  if (pt_rd(base, UCIE_DEBUG_TX_PACKETS_TO_SEND) == N_PACKETS) {
+    pt_wr(base, UCIE_DEBUG_TX_TEST_MODE, UCIE_TX_TEST_MODE_LFSR);
+    pt_wr(base, UCIE_DEBUG_TX_DATA_MODE, UCIE_DATA_MODE_FINITE);
+    pt_wr(base, UCIE_DEBUG_TX_FSM_RST, 1);
+    pt_wr(base, UCIE_DEBUG_TX_EXECUTE, 1);
+    pt_wait_eq(base, UCIE_DEBUG_TX_TEST_STATE, UCIE_TX_TEST_STATE_DONE,
+               "debug TX run");
+    PT_CHECK_EQ("debug TX packets sent",
+                pt_rd(base, UCIE_DEBUG_TX_PACKETS_SENT), N_PACKETS);
+    PT_CHECK_EQ("debug TX FIFO underflow",
+                pt_rd(base, UCIE_TX_DEBUG_FIFO_UNDERFLOW), 0);
+    pt_wr(base, UCIE_DEBUG_TX_FSM_RST, 1);
+  } else {
+    printf("[%s] no TX data debug lane on this link\n", pt_port);
+  }
   pt_lfsr_check(base, N_PACKETS, "LFSR run with the observation drivers on");
   pt_wr(base, UCIE_DEBUG_MUX_SEL, 0);
   pt_wr(base, UCIE_DEBUG_MUX_SEL + UCIE_DEBUG_MUX_SEL_WIDTH, 0);
