@@ -91,7 +91,23 @@ class IrisTop(implicit p: Parameters) extends LazyModule with BindingScope {
     Seq(ClockGroupSourceParameters())
   )
   tlbus.coupleTo("clock-div-ctrl")    { clockDivider.tlNode := TLFragmenter(tlbus.beatBytes, tlbus.blockBytes) := TLBuffer() := _ }  // Off-chip clock divider
-  system.chiptopClockGroupsNode := clockDivider.clockNode := clockGroupsSourceNode
+
+  // The tile clock gates, at chippy's gater's address and instance name, but
+  // ahead of its tile reset setter (see IrisTileClockGater).
+  require(
+    !system.prciParams.enableTileClockGating,
+    "IrisTop adds its own tile clock gater; leave chippy's out (WithIrisTileClockGater)"
+  )
+  val clock_gater = system.prci_ctrl_domain {
+    val clock_gater = LazyModule(new IrisTileClockGater(baseAddress, tlbus.beatBytes))
+    clock_gater.tlNode := TLFragmenter(
+      tlbus.beatBytes,
+      tlbus.blockBytes,
+      nameSuffix = Some("TileClockGater")
+    ) := system.prci_ctrl_bus.get
+    clock_gater
+  }
+  system.chiptopClockGroupsNode := clock_gater.clockNode := clockDivider.clockNode := clockGroupsSourceNode
 
   val debugClockSinkNode = ClockSinkNode(Seq(ClockSinkParameters()))
   debugClockSinkNode := system
@@ -485,6 +501,7 @@ class WithIrisUncore(sim: Boolean = false)
   */
 class IrisConfig(sim: Boolean = false)
     extends Config(
+      new WithIrisTileClockGater ++
       new WithIrisTacitTrace(sim) ++
 
         // ==================================
