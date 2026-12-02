@@ -149,7 +149,7 @@ Each `c2c_uciek` has two parts:
 - `phy`: `txData[16]`, `txValid`, `txTrack`, `txClkP`, `txClkN`, `rxData[16]`, `rxValid`,
   `rxTrack`, `rxClkP`, `rxClkN`, `sbTxClk`, `sbTxData`, `sbRxClk`, `sbRxData`, plus the four clock
   inputs of section 3.
-- `debug`: the observation outputs `mux0` and `mux1`, each watching any of ten clocks and data
+- `debug`: the observation outputs `mux0` and `mux1`, each watching any of sixteen clocks and data
   taps through its own 16:1 mux (`UCIE_DEBUG_MUX_SEL`), and `txData`, the TX debug lane. Each is
   off until software enables its driver.
 
