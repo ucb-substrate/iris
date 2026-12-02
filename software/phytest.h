@@ -35,6 +35,20 @@
 #define PT_CHIP_MHZ 500ULL
 #endif
 
+// The board clocks on a link's bypass pins, in MHz: `bypassClk` (the main
+// clock out of reset), `digitalBypassClk` (the PHY test clock out of reset)
+// and `sidebandBypassClk`. The defaults are the simulation harness's. Build
+// with the bench's rates, or the clock meter checks fail.
+#ifndef PT_BYPASS_MHZ
+#define PT_BYPASS_MHZ 8000ULL
+#endif
+#ifndef PT_PHY_TEST_BYPASS_MHZ
+#define PT_PHY_TEST_BYPASS_MHZ 500ULL
+#endif
+#ifndef PT_SB_BYPASS_MHZ
+#define PT_SB_BYPASS_MHZ 800ULL
+#endif
+
 // Global delay taps that centre the forwarded clock on the data of a
 // looped-back link at 16 GT/s on the Iris harness (as in the UCIe repo's tests
 // and `setup_ucie_digital`). The reset value, the longest delay, works for a
@@ -305,9 +319,30 @@ static inline int pt_sb_recv(uintptr_t base, uint64_t *packet) {
 
 // ===== Setup =====
 
+// Stops the program unless the PHY test and sideband clocks run and no apply
+// is under way. An access to the PhyTest or controller window while its
+// clock is stopped never completes, and the bus stays hung until a chip reset
+// (`phytest_bringup.md` section 3). This reads only the clock registers,
+// which answer in any state. A meter shows its last whole window, so after a
+// change that may have stopped a clock, wait two windows before calling this.
+static inline void pt_require_clocks(uintptr_t base) {
+  uint64_t busy = pt_rd(base, UCIE_CLK_CFG_BUSY);
+  uint64_t phy_test = pt_rd(base, UCIE_CLK_METER_PHY_TEST);
+  uint64_t sb = pt_rd(base, UCIE_CLK_METER_SB);
+  if (!busy && phy_test && sb) return;
+  PT_CHECK(0,
+           "clock apply busy %lu, PHY test clock meter %lu, sideband clock "
+           "meter %lu: stopping before an access that would hang the bus",
+           busy, phy_test, sb);
+  printf("[%s] %d check(s) FAILED\n", pt_port, pt_failures);
+  exit(1);
+}
+
 // `setup_ucie` with the sideband receiver cleared, so that a program starts
-// from a known state on both bands.
+// from a known state on both bands. It first checks that both register
+// windows have a clock.
 static inline void pt_setup(uintptr_t base) {
+  pt_require_clocks(base);
   setup_ucie(base);
   pt_sb_reset(base);
 }

@@ -112,6 +112,11 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
       .filter(path => fileExtensions.exists(ext => path.last.endsWith(ext)))
   }
 
+  /** @param timeoutUs
+    *   simulated time after which the test fails. The default, 1 s, would take
+    *   weeks to reach. Tests that wait on a UCIe link set two to three times
+    *   what they take, so a dead link fails instead of hanging.
+    */
   def simulateTopWithBinaries(
       workDir: Path,
       nChips: Int,
@@ -122,7 +127,8 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
       serialTLFreqMHz: Option[Double] = None,
       memTrafficMonitor: Boolean = false,
       clockTapMonitor: Boolean = false,
-      xprop: Boolean = false
+      xprop: Boolean = false,
+      timeoutUs: Long = 1000000
   )(implicit p: Parameters): Path = {
     binaryPaths.zipWithIndex.foreach { case (path, i) =>
       assert(
@@ -141,7 +147,16 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
     os.makeDir.all(artifactsDir)
 
     ChiselStage.emitSystemVerilogFile(
-      new SimTop(nChips, binaryPaths, plusArgs, fast, serialTLFreqMHz, memTrafficMonitor, clockTapMonitor),
+      new SimTop(
+        nChips,
+        binaryPaths,
+        plusArgs,
+        fast,
+        serialTLFreqMHz,
+        memTrafficMonitor,
+        clockTapMonitor,
+        timeoutUs
+      ),
       args = Array(
         "--target-dir",
         sourceDir.toString
@@ -201,7 +216,10 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
     * name.
     */
   def debugBumpCounts(simLog: Path, link: String): Map[String, BigInt] = {
-    val line = os.read.lines(simLog)
+    // `os.read`, like the log check above, and not `os.read.lines`: the
+    // console can put a stray non-UTF-8 byte in the log, which `os.read`
+    // replaces and `os.read.lines` throws on.
+    val line = os.read(simLog).linesIterator
       .find(_.startsWith(s"Debug bumps $link:"))
       .getOrElse(throw new AssertionError(s"no debug bump report for $link; see $simLog"))
     "(\\w+) (\\d+)".r

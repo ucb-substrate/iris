@@ -47,7 +47,7 @@ submodule moves (section 5).
 | `UCIE_PHY_TEST_CLK_EN` | `0x100D8` | `0x2100D8` | `0x2180D8` | yes |
 | `UCIE_TX_TEST_STATE` | `0x128` | `0x200128` | `0x208128` | **no**: needs `ucieRst` = 0 and a running PHY test clock |
 | `UCIE_RX_IDLE_WORDS_OBSERVED` | `0x3C8` | `0x2003C8` | `0x2083C8` | no |
-| `UCIE_TX_TEST_FIFO_UNDERFLOW` / `UCIE_RX_TEST_FIFO_OVERFLOW` | `0x3868` / `0x3870` | `0x203868` / `0x203870` | `0x20B868` / `0x20B870` | no |
+| `UCIE_TX_TEST_FIFO_UNDERFLOW` / `UCIE_RX_TEST_FIFO_OVERFLOW` | `0x3850` / `0x3858` | `0x203850` / `0x203858` | `0x20B850` / `0x20B858` | no |
 
 Other Iris addresses that bring-up programs use (`software/router.h`): the
 chiplet-router table at `0x4000` (32 bytes per entry, 4 entries), and the chip ID register at
