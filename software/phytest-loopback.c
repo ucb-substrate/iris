@@ -439,14 +439,15 @@ static void test_error_location(uintptr_t base) {
   pt_wr(base, UCIE_TX_INJECT_LANE, 0);
 }
 
-// The clock meters, which read the harness's clocks: an 8 GHz main clock
-// (500 MHz packet clocks), and the PHY test and sideband clocks on their
-// bypass pins at 500 and 800 MHz.
+// The clock meters, which read the board's clocks on the bypass pins
+// (`PT_BYPASS_MHZ` and the rest): the main clock /16 on both packet clocks,
+// and the PHY test and sideband clocks.
 static void test_meters(uintptr_t base) {
-  pt_check_meter(base, UCIE_CLK_METER_PHY_TEST, 500, "PHY test");
-  pt_check_meter(base, UCIE_CLK_METER_SB, 800, "sideband");
-  pt_check_meter(base, UCIE_CLK_METER_TX_DIV, 500, "TX divided");
-  pt_check_meter(base, UCIE_CLK_METER_RX_DIV, 500, "RX divided");
+  pt_check_meter(base, UCIE_CLK_METER_PHY_TEST, PT_PHY_TEST_BYPASS_MHZ,
+                 "PHY test");
+  pt_check_meter(base, UCIE_CLK_METER_SB, PT_SB_BYPASS_MHZ, "sideband");
+  pt_check_meter(base, UCIE_CLK_METER_TX_DIV, PT_BYPASS_MHZ / 16, "TX divided");
+  pt_check_meter(base, UCIE_CLK_METER_RX_DIV, PT_BYPASS_MHZ / 16, "RX divided");
   PT_CHECK_EQ("controller RX FIFO overflow",
               pt_rd(base, UCIE_CONTROLLER_RX_FIFO_OVERFLOW), 0);
   PT_CHECK_EQ("PLL lock lost", pt_rd(base, UCIE_PLL_LOCK_LOST), 0);

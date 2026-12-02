@@ -140,11 +140,12 @@ class SimTop(
     fast: Boolean = false,
     serialTLFreqMHz: Option[Double] = None,
     memTrafficMonitor: Boolean = false, // experiments only, see IrisExperiments.scala
-    clockTapMonitor: Boolean = false
+    clockTapMonitor: Boolean = false,
+    timeoutUs: Long = 1000000
 )(implicit
     p: Parameters
 ) extends RawModule {
-  val driver = Module(new TestDriver)
+  val driver = Module(new TestDriver(timeoutUs))
   val harness = Module(
     new TestHarness(nChips, binaryPaths, plusArgs, fast, serialTLFreqMHz, clockTapMonitor)
   )
@@ -153,12 +154,14 @@ class SimTop(
   driver.success := harness.io.success
 }
 
-class TestDriver extends ExtModule {
+/** Fails the test after `timeoutUs` of simulated time. */
+class TestDriver(timeoutUs: Long)
+    extends ExtModule(Map("TIMEOUT_US" -> IntParam(timeoutUs))) {
   val success = IO(Input(Bool()))
   val reset = IO(Output(Bool()))
   setInline(
     "TestDriver.v",
-    """module TestDriver(
+    """module TestDriver #(parameter longint TIMEOUT_US = 1000000) (
       | input success,
       | output reg reset
       |);
@@ -181,8 +184,8 @@ class TestDriver extends ExtModule {
       |   reset = 1'b1;
       |   #10;
       |   reset = 1'b0;
-      |   $display("Running test for 1000 ns");
-      |   #1000000000;
+      |   $display("Running test for up to %0d us", TIMEOUT_US);
+      |   #(TIMEOUT_US * 1000);
       |   $display("Test timed out!");
       |   $fatal;
       | end
@@ -537,7 +540,8 @@ class IrisSpec extends AnyFunSpec {
           Utils.root / "software/ucie-vec-memcpy.riscv"
         ),
         plusArgs = Seq(chip0PlusArgs, chip1PlusArgs),
-        fast = true
+        fast = true,
+        timeoutUs = 300
       )
     }
 
@@ -556,7 +560,8 @@ class IrisSpec extends AnyFunSpec {
         nChips = 1,
         binaryPaths = Seq(Utils.root / "software/ucie-loopback.riscv"),
         plusArgs = Seq(chip0PlusArgs),
-        fast = true
+        fast = true,
+        timeoutUs = 400
       )
     }
 
@@ -576,7 +581,8 @@ class IrisSpec extends AnyFunSpec {
         binaryPaths = Seq(Utils.root / "software/ucie-digital-loopback.riscv"),
         plusArgs = Seq(chip0PlusArgs),
         fast = true,
-        debug = true
+        debug = true,
+        timeoutUs = 600
       )
     }
 
@@ -610,7 +616,8 @@ class IrisSpec extends AnyFunSpec {
           Utils.buildRoot / "Iris_should_run_phytest_loopback_test",
           nChips = 1,
           binaryPaths = Seq(Utils.root / "software/phytest-loopback.riscv"),
-          fast = true
+          fast = true,
+          timeoutUs = 3000
         )
       )
     }
@@ -625,7 +632,8 @@ class IrisSpec extends AnyFunSpec {
           nChips = 1,
           binaryPaths = Seq(Utils.root / "software/phytest-loopback.riscv"),
           fast = true,
-          serialTLFreqMHz = Some(100)
+          serialTLFreqMHz = Some(100),
+          timeoutUs = 5000
         )
       )
     }
@@ -636,7 +644,8 @@ class IrisSpec extends AnyFunSpec {
         Utils.buildRoot / "Iris_should_run_phytest_clocks_test",
         nChips = 1,
         binaryPaths = Seq(Utils.root / "software/phytest-clocks.riscv"),
-        fast = true
+        fast = true,
+        timeoutUs = 1200
       )
     }
 
@@ -648,7 +657,8 @@ class IrisSpec extends AnyFunSpec {
         Utils.buildRoot / "Iris_should_run_phytest_two_chip_test",
         nChips = 2,
         binaryPaths = Seq(Utils.root / "software/phytest-two-chip.riscv"),
-        fast = true
+        fast = true,
+        timeoutUs = 500
       )
     }
 
