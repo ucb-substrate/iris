@@ -135,6 +135,12 @@ int main(void) {
   pt_setup(u0);
   pt_setup(u1);
 
+  // Arming an RX waits only `PT_TIMEOUT` for the partner's forwarded clock,
+  // which runs once the partner has set up. A partner that starts later
+  // shows up here first, within the handshake's longer timeout.
+  pt_begin("both", "partner set up");
+  handshake(u0, u1, 0);
+
   pt_begin("ucie1->partner ucie0", "LFSR");
   lfsr_phase(u1, u0, u1, 1, "LFSR into ucie0");
 

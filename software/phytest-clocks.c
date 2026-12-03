@@ -74,19 +74,21 @@ int main(void) {
 
   pt_begin("ucie0", "bypass clock /1");
   pt_setup(base);
-  pt_check_meter(base, UCIE_CLK_METER_PHY_TEST, 500, "PHY test on its bypass pin");
-  pt_check_meter(base, UCIE_CLK_METER_SB, 800, "sideband on its bypass pin");
-  check_packet_clocks(base, 500);
+  pt_check_meter(base, UCIE_CLK_METER_PHY_TEST, PT_PHY_TEST_BYPASS_MHZ,
+                 "PHY test on its bypass pin");
+  pt_check_meter(base, UCIE_CLK_METER_SB, PT_SB_BYPASS_MHZ,
+                 "sideband on its bypass pin");
+  check_packet_clocks(base, PT_BYPASS_MHZ / 16);
   pt_lfsr_check(base, N_PACKETS, "bypass /1");
 
   pt_begin("ucie0", "bypass clock /2");
   move_main_clk(base, MAIN_BYPASS, TX_DIV2);
-  check_packet_clocks(base, 250);
+  check_packet_clocks(base, PT_BYPASS_MHZ / 32);
   pt_lfsr_check(base, N_PACKETS, "bypass /2");
 
   pt_begin("ucie0", "bypass clock /4");
   move_main_clk(base, MAIN_BYPASS, TX_DIV4);
-  check_packet_clocks(base, 125);
+  check_packet_clocks(base, PT_BYPASS_MHZ / 64);
   pt_lfsr_check(base, N_PACKETS, "bypass /4");
 
   // PLL8 up, and the PHY test clock onto it, /8 = 1 GHz. The apply
@@ -118,33 +120,37 @@ int main(void) {
   check_packet_clocks(base, 750);
   pt_lfsr_check(base, N_PACKETS, "main on PLL12 /1");
 
-  // The PHY test clock back on its bypass pin, which the harness runs at
-  // 500 MHz. The 12 GHz lanes move a word every 1.33 ns, so the TX queue runs
-  // dry partway through the run and its underflow flag must be set. The PHY
-  // sends an idle word for each missing word and keeps the forwarded clock
-  // running. The looped-back RX still takes a word every packet clock, faster
-  // than the PHY test clock can drain, so the RX queue overflows too. The two
-  // packet clocks meter the same.
+  // The PHY test clock back on its bypass pin, slower than the 750 MHz packet
+  // clock (500 MHz on the harness). The 12 GHz lanes move a word every
+  // 1.33 ns, so the TX queue runs dry partway through the run and its
+  // underflow flag must be set. The PHY sends an idle word for each missing
+  // word and keeps the forwarded clock running. The looped-back RX still
+  // takes a word every packet clock, faster than the PHY test clock can
+  // drain, so the RX queue overflows too. The two packet clocks meter the
+  // same. A board whose PHY test bypass clock is faster skips this.
   pt_begin("ucie0", "PHY test clock too slow for the link");
-  pt_wr(base, UCIE_PHY_TEST_CLK_BYPASS_EN, 1);
-  apply_clk_cfg(base);
-  pt_wait_clk_cfg(base);
-  pt_setup(base);
-  pt_set_seeds(base, pt_seed, pt_seed);
-  pt_arm(base, UCIE_TX_TEST_MODE_LFSR, N_PACKETS);
-  pt_wr(base, UCIE_TX_EXECUTE, 1);
-  pt_wait_eq(base, UCIE_TX_TEST_STATE, UCIE_TX_TEST_STATE_DONE,
-             "TX run to finish");
-  pt_wait_cycles(1024);
-  PT_CHECK_EQ("TX test FIFO underflow with a slow PHY test clock",
-              pt_rd(base, UCIE_TX_TEST_FIFO_UNDERFLOW), 1);
-  PT_CHECK_EQ("RX test FIFO overflow with a slow PHY test clock",
-              pt_rd(base, UCIE_RX_TEST_FIFO_OVERFLOW), 1);
-  {
+  if (PT_PHY_TEST_BYPASS_MHZ < 750) {
+    pt_wr(base, UCIE_PHY_TEST_CLK_BYPASS_EN, 1);
+    apply_clk_cfg(base);
+    pt_wait_clk_cfg(base);
+    pt_setup(base);
+    pt_set_seeds(base, pt_seed, pt_seed);
+    pt_arm(base, UCIE_TX_TEST_MODE_LFSR, N_PACKETS);
+    pt_wr(base, UCIE_TX_EXECUTE, 1);
+    pt_wait_eq(base, UCIE_TX_TEST_STATE, UCIE_TX_TEST_STATE_DONE,
+               "TX run to finish");
+    pt_wait_cycles(1024);
+    PT_CHECK_EQ("TX test FIFO underflow with a slow PHY test clock",
+                pt_rd(base, UCIE_TX_TEST_FIFO_UNDERFLOW), 1);
+    PT_CHECK_EQ("RX test FIFO overflow with a slow PHY test clock",
+                pt_rd(base, UCIE_RX_TEST_FIFO_OVERFLOW), 1);
     uint64_t tx = pt_meter_mhz(base, UCIE_CLK_METER_TX_DIV, PT_CHIP_MHZ);
     uint64_t rx = pt_meter_mhz(base, UCIE_CLK_METER_RX_DIV, PT_CHIP_MHZ);
     PT_CHECK(rx * 50 >= tx * 49 && rx * 50 <= tx * 51,
              "RX packet clock %lu MHz, TX %lu MHz", rx, tx);
+  } else {
+    printf("[%s] skipped: the PHY test bypass clock is %lu MHz, not below "
+           "750\n", pt_port, (uint64_t)PT_PHY_TEST_BYPASS_MHZ);
   }
 
   // And back: a datapath reset on a fast enough clock clears both.

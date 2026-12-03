@@ -381,16 +381,22 @@
 #define UCIE_CLK_UNGATE_SRC_PLL_LOCK 0x0ULL
 #define UCIE_CLK_UNGATE_SRC_MMIO 0x1ULL
 #define UCIE_CLK_UNGATE_SRC_DELAY 0x2ULL
-#define UCIE_DEBUG_MUX_SB_TX_CLK 0x0ULL
-#define UCIE_DEBUG_MUX_TX_DIV_CLK 0x1ULL
-#define UCIE_DEBUG_MUX_RX_DIV_CLK 0x2ULL
-#define UCIE_DEBUG_MUX_DIGITAL_BYPASS_CLK 0x3ULL
-#define UCIE_DEBUG_MUX_SIDEBAND_BYPASS_CLK 0x4ULL
-#define UCIE_DEBUG_MUX_REF_CLK 0x5ULL
-#define UCIE_DEBUG_MUX_RX_DATA_LSB 0x6ULL
-#define UCIE_DEBUG_MUX_TX_DATA_LSB 0x7ULL
-#define UCIE_DEBUG_MUX_TEST_TX_PAD_CLK 0x8ULL
-#define UCIE_DEBUG_MUX_TEST_RX_PAD_CLK 0x9ULL
+#define UCIE_DEBUG_MUX_SB_TX_CLK_D0 0x0ULL
+#define UCIE_DEBUG_MUX_SB_TX_CLK_D1 0x1ULL
+#define UCIE_DEBUG_MUX_SB_TX_DATA_D0 0x2ULL
+#define UCIE_DEBUG_MUX_SB_TX_DATA_D1 0x3ULL
+#define UCIE_DEBUG_MUX_TX_CLK_Q_DIV16 0x4ULL
+#define UCIE_DEBUG_MUX_TX_DIV_CLK 0x5ULL
+#define UCIE_DEBUG_MUX_RX_DIV_CLK 0x6ULL
+#define UCIE_DEBUG_MUX_DIGITAL_BYPASS_CLK 0x7ULL
+#define UCIE_DEBUG_MUX_SIDEBAND_BYPASS_CLK 0x8ULL
+#define UCIE_DEBUG_MUX_REF_CLK 0x9ULL
+#define UCIE_DEBUG_MUX_RX_DATA_LSB 0xaULL
+#define UCIE_DEBUG_MUX_TX_DATA_LSB 0xbULL
+#define UCIE_DEBUG_MUX_TX_CLK 0xcULL
+#define UCIE_DEBUG_MUX_RX_CLK 0xdULL
+#define UCIE_DEBUG_MUX_TX_CLK_DIV256 0xeULL
+#define UCIE_DEBUG_MUX_RX_CLK_DIV256 0xfULL
 
 // === Helper functions ===
 static inline void reset_datapath(uintptr_t base) {
@@ -417,6 +423,16 @@ static inline void write_rxctl(uintptr_t base, uint64_t lane, uint64_t ofs, uint
 
 static inline void set_clk_en(uintptr_t base, uint64_t en) {
   reg_write64(base + UCIE_CLK_EN, en);
+}
+static inline void wait_tx_gate(uintptr_t base) {
+  uint64_t dwell;
+  uint64_t i;
+  dwell = reg_read64(base + UCIE_CLK_CFG_GATE_DWELL);
+  i = 0x0ULL;
+  while (i < dwell) {
+    dwell = reg_read64(base + UCIE_CLK_CFG_GATE_DWELL);
+    i = i + 0x1ULL;
+  }
 }
 static inline void set_rate_cfg(uintptr_t base, uint64_t rate, uint64_t main_sel, uint64_t tx_div, uint64_t pll_en) {
   reg_write64(base + UCIE_RATE_CFG + rate * UCIE_RATE_CFG_WIDTH, ((main_sel << UCIE_RATE_CFG_MAIN_CLK_SEL_LSB) | (tx_div << UCIE_RATE_CFG_TX_CLK_DIV_LSB) | pll_en));
@@ -451,14 +467,27 @@ static inline void release_clk_gate(uintptr_t base) {
   reg_write64(base + UCIE_CLK_CFG_UNGATE_REQ, 0x1ULL);
 }
 static inline void reset_ucie(uintptr_t base) {
+  uint64_t en;
+  en = reg_read64(base + UCIE_CLK_EN);
+  set_clk_en(base, 0x0ULL);
+  wait_tx_gate(base);
   reg_write64(base + UCIE_RST, 0x1ULL);
   reg_write64(base + UCIE_RST, 0x0ULL);
+  wait_tx_gate(base);
+  reg_write64(base + UCIE_TX_DIVIDER_RST, 0x1ULL);
+  reg_write64(base + UCIE_TX_DIVIDER_RST, 0x0ULL);
+  set_clk_en(base, en);
 }
 static inline void reset_dividers(uintptr_t base) {
+  uint64_t en;
+  en = reg_read64(base + UCIE_CLK_EN);
+  set_clk_en(base, 0x0ULL);
+  wait_tx_gate(base);
   reg_write64(base + UCIE_TX_DIVIDER_RST, 0x1ULL);
   reg_write64(base + UCIE_RX_DIVIDER_RST, 0x1ULL);
   reg_write64(base + UCIE_TX_DIVIDER_RST, 0x0ULL);
   reg_write64(base + UCIE_RX_DIVIDER_RST, 0x0ULL);
+  set_clk_en(base, en);
 }
 static inline void set_main_clk(uintptr_t base, uint64_t src, uint64_t div) {
   if (src == 0 || src == 2) {
