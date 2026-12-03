@@ -64,10 +64,17 @@ class ClockSourceAtFreqMHz(val freqMHz: Double)
 
 /** Counts transitions on a UCIe link's observation bumps and reports them at
   * the end of simulation. A test uses this to check that the bumps bring-up
-  * probes with a scope are driven at the chip's pins.
+  * probes with a scope are driven at the chip's pins. `txData` is reported
+  * only with `HAS_TX_DATA`, since a link built without the TX data debug lane
+  * has no such bump.
   */
-class DebugBumpMonitor(name: String)
-    extends BlackBox(Map("NAME" -> StringParam(name)))
+class DebugBumpMonitor(name: String, hasTxData: Boolean)
+    extends BlackBox(
+      Map(
+        "NAME" -> StringParam(name),
+        "HAS_TX_DATA" -> IntParam(if (hasTxData) 1 else 0)
+      )
+    )
     with HasBlackBoxInline {
   val io = IO(new Bundle {
     val mux0 = Input(Bool())
@@ -76,14 +83,19 @@ class DebugBumpMonitor(name: String)
   })
   setInline(
     "DebugBumpMonitor.sv",
-    """module DebugBumpMonitor #(parameter NAME = "") (
+    """module DebugBumpMonitor #(parameter NAME = "", parameter HAS_TX_DATA = 1) (
       |    input mux0, input mux1, input txData);
       |  longint unsigned n_mux0 = 0, n_mux1 = 0, n_txData = 0;
       |  always @(mux0) n_mux0++;
       |  always @(mux1) n_mux1++;
       |  always @(txData) n_txData++;
-      |  final $display("Debug bumps %s: mux0 %0d mux1 %0d txData %0d",
-      |      NAME, n_mux0, n_mux1, n_txData);
+      |  final begin
+      |    if (HAS_TX_DATA)
+      |      $display("Debug bumps %s: mux0 %0d mux1 %0d txData %0d",
+      |          NAME, n_mux0, n_mux1, n_txData);
+      |    else
+      |      $display("Debug bumps %s: mux0 %0d mux1 %0d", NAME, n_mux0, n_mux1);
+      |  end
       |endmodule
       |""".stripMargin
   )
@@ -128,11 +140,12 @@ class SimTop(
     fast: Boolean = false,
     serialTLFreqMHz: Option[Double] = None,
     memTrafficMonitor: Boolean = false, // experiments only, see IrisExperiments.scala
-    clockTapMonitor: Boolean = false
+    clockTapMonitor: Boolean = false,
+    timeoutUs: Long = 1000000
 )(implicit
     p: Parameters
 ) extends RawModule {
-  val driver = Module(new TestDriver)
+  val driver = Module(new TestDriver(timeoutUs))
   val harness = Module(
     new TestHarness(nChips, binaryPaths, plusArgs, fast, serialTLFreqMHz, clockTapMonitor)
   )
@@ -141,12 +154,14 @@ class SimTop(
   driver.success := harness.io.success
 }
 
-class TestDriver extends ExtModule {
+/** Fails the test after `timeoutUs` of simulated time. */
+class TestDriver(timeoutUs: Long)
+    extends ExtModule(Map("TIMEOUT_US" -> IntParam(timeoutUs))) {
   val success = IO(Input(Bool()))
   val reset = IO(Output(Bool()))
   setInline(
     "TestDriver.v",
-    """module TestDriver(
+    """module TestDriver #(parameter longint TIMEOUT_US = 1000000) (
       | input success,
       | output reg reset
       |);
@@ -169,8 +184,8 @@ class TestDriver extends ExtModule {
       |   reset = 1'b1;
       |   #10;
       |   reset = 1'b0;
-      |   $display("Running test for 1000 ns");
-      |   #1000000000;
+      |   $display("Running test for up to %0d us", TIMEOUT_US);
+      |   #(TIMEOUT_US * 1000);
       |   $display("Test timed out!");
       |   $fatal;
       | end
@@ -317,7 +332,9 @@ class TestHarness(
       ucie.phy.digitalBypassClk := ucieDigitalBypassClock
       ucie.phy.sidebandBypassClk := ucieSidebandBypassClock
       ucie.phy.refClk := ucieRefClock
-      val monitor = Module(new DebugBumpMonitor(s"chip$chipId.ucie$i"))
+      val monitor = Module(
+        new DebugBumpMonitor(s"chip$chipId.ucie$i", ucie.debug.txData.isDefined)
+      )
       monitor.io.mux0 := ucie.debug.mux0
       monitor.io.mux1 := ucie.debug.mux1
       // Absent on a link built without the TX data debug lane.
@@ -523,7 +540,8 @@ class IrisSpec extends AnyFunSpec {
           Utils.root / "software/ucie-vec-memcpy.riscv"
         ),
         plusArgs = Seq(chip0PlusArgs, chip1PlusArgs),
-        fast = true
+        fast = true,
+        timeoutUs = 300
       )
     }
 
@@ -542,7 +560,8 @@ class IrisSpec extends AnyFunSpec {
         nChips = 1,
         binaryPaths = Seq(Utils.root / "software/ucie-loopback.riscv"),
         plusArgs = Seq(chip0PlusArgs),
-        fast = true
+        fast = true,
+        timeoutUs = 400
       )
     }
 
@@ -562,7 +581,8 @@ class IrisSpec extends AnyFunSpec {
         binaryPaths = Seq(Utils.root / "software/ucie-digital-loopback.riscv"),
         plusArgs = Seq(chip0PlusArgs),
         fast = true,
-        debug = true
+        debug = true,
+        timeoutUs = 600
       )
     }
 
@@ -571,16 +591,23 @@ class IrisSpec extends AnyFunSpec {
     // behavioral lanes and clocking tile.
     // The loopback program turns every observation driver on for one LFSR run,
     // with `mux0` on the TX divided clock and `mux1` on an RX data lane, and
-    // drives the TX debug lane. So every debug bump of both links must toggle,
-    // which shows the scope points reach the pins.
-    def checkDebugBumps(simLog: Path): Unit =
-      for (link <- Seq("chip0.ucie0", "chip0.ucie1")) {
-        val counts = Utils.debugBumpCounts(simLog, link)
-        assert(counts.keySet == Set("mux0", "mux1", "txData"))
-        for ((bump, n) <- counts) {
+    // drives the TX debug lane on the link that has one. So every debug bump
+    // of both links must toggle, which shows the scope points reach the pins.
+    def checkDebugBumps(simLog: Path): Unit = {
+      val counts = Seq("chip0.ucie0", "chip0.ucie1").map { link =>
+        link -> Utils.debugBumpCounts(simLog, link)
+      }
+      for ((link, bumps) <- counts) {
+        assert(Set("mux0", "mux1").subsetOf(bumps.keySet))
+        for ((bump, n) <- bumps) {
           assert(n > 64, s"$link debug bump $bump only moved $n times")
         }
       }
+      assert(
+        counts.exists(_._2.contains("txData")),
+        "no link reported a TX data debug lane"
+      )
+    }
 
     it("should run phytest loopback test") {
       implicit val p = new IrisConfig(sim = true)
@@ -589,7 +616,8 @@ class IrisSpec extends AnyFunSpec {
           Utils.buildRoot / "Iris_should_run_phytest_loopback_test",
           nChips = 1,
           binaryPaths = Seq(Utils.root / "software/phytest-loopback.riscv"),
-          fast = true
+          fast = true,
+          timeoutUs = 3000
         )
       )
     }
@@ -604,7 +632,8 @@ class IrisSpec extends AnyFunSpec {
           nChips = 1,
           binaryPaths = Seq(Utils.root / "software/phytest-loopback.riscv"),
           fast = true,
-          serialTLFreqMHz = Some(100)
+          serialTLFreqMHz = Some(100),
+          timeoutUs = 5000
         )
       )
     }
@@ -615,7 +644,8 @@ class IrisSpec extends AnyFunSpec {
         Utils.buildRoot / "Iris_should_run_phytest_clocks_test",
         nChips = 1,
         binaryPaths = Seq(Utils.root / "software/phytest-clocks.riscv"),
-        fast = true
+        fast = true,
+        timeoutUs = 1200
       )
     }
 
@@ -627,7 +657,8 @@ class IrisSpec extends AnyFunSpec {
         Utils.buildRoot / "Iris_should_run_phytest_two_chip_test",
         nChips = 2,
         binaryPaths = Seq(Utils.root / "software/phytest-two-chip.riscv"),
-        fast = true
+        fast = true,
+        timeoutUs = 500
       )
     }
 
