@@ -183,7 +183,7 @@ class IrisTop(implicit p: Parameters) extends LazyModule with BindingScope {
     clock_tap := system.clockTapIO.get.getWrappedValue
 
     val serial_tl = IO(
-      new DecoupledExternalSyncPhitIO(p(SerialTLKey)(0).phyParams.phitWidth)
+      new CreditedSourceSyncPhitIO(p(SerialTLKey)(0).phyParams.phitWidth)
     )
     serial_tl <> system.serial_tls(0)
     val uart = IO(chiselTypeOf(system.uart(0)))
@@ -364,11 +364,12 @@ class WithIrisUncore(sim: Boolean = false)
                 val (phitWidth, flitWidth) = if (sim) {
                   (32, 32)
                 } else {
-                  (16, 16)
+                  (16, 96)
                 }
-                testchipip.serdes.DecoupledExternalSyncSerialPhyParams(
+                testchipip.serdes.CreditedSourceSyncSerialPhyParams(
                   phitWidth = phitWidth,
-                  flitWidth = flitWidth
+                  flitWidth = flitWidth,
+                  genClock = false
                 )
               }
             )
@@ -687,7 +688,7 @@ class IrisDryRunTop(implicit p: Parameters) extends LazyModule with BindingScope
     system.module.interrupts := DontCare
 
     val serial_tl = IO(
-      new DecoupledExternalSyncPhitIO(p(SerialTLKey)(0).phyParams.phitWidth)
+      new CreditedSourceSyncPhitIO(p(SerialTLKey)(0).phyParams.phitWidth)
     )
     serial_tl <> system.serial_tls(0)
     val uart = IO(chiselTypeOf(system.uart(0)))
