@@ -71,7 +71,20 @@ script -e -f -c "./simulation </dev/null 2> >(spike-dasm > simulation.out)" simu
     val debugCompileFlags = if (debug) " +define+DEBUG -debug_access+all -kdb -lca" else ""
     // X-propagation: `if`/`case` on an X condition merges both branches
     // (T-merge) instead of taking the else/default branch.
+    // An assertion on a clock with an edge at time 0 sees its reset before the
+    // harness sets it, so under X-propagation assertions neither print nor stop
+    // at time 0, only. The defines go in a file compiled first: VCS's wrapper
+    // script re-evaluates its arguments, which breaks a `$` or a parenthesis.
+    val xpropDefines = path / os.up / "xprop_defines.sv"
+    if (xprop) {
+      os.makeDir.all(path / os.up)
+      os.write.over(
+        xpropDefines,
+        "`define STOP_COND ($time > 0)\n`define ASSERT_VERBOSE_COND ($time > 0)\n"
+      )
+    }
     val xpropCompileFlags = if (xprop) " -xprop=tmerge" else ""
+    val xpropSources = if (xprop) s"$xpropDefines " else ""
     val debugRuntimeFlag = if (debug) " +fsdbfile=waveform.fsdb" else ""
     os.makeDir.all(path / os.up)
     os.write.over(
@@ -85,7 +98,7 @@ vcs \\
   -lriscv -lfesvr -ldramsim \\
   -notice -line +lint=all,noVCDE,noONGS,noUI -error=PCWM-L -error=noZMMCM \\
   -timescale=1ns/10ps -quiet -q +rad +vcs+lic+wait +vc+list \\
-  -f ${sourceFilesList.toString} -sverilog +systemverilogext+.sv+.svi+.svh+.svt -assert svaext +libext+.sv +v2k +verilog2001ext+.v95+.vt+.vp +libext+.v \\
+  $xpropSources-f ${sourceFilesList.toString} -sverilog +systemverilogext+.sv+.svi+.svh+.svt -assert svaext +libext+.sv +v2k +verilog2001ext+.v95+.vt+.vp +libext+.v \\
   -debug_pp \\
   -top $topModule \\${incDirs.map(dir => s"\n  +incdir+$dir \\").mkString("")}
   +define+layer$$Verification$$Assert$$Temporal \\
