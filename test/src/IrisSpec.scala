@@ -838,6 +838,22 @@ class IrisSpec extends AnyFunSpec {
       )
       Utils.assertLogContains(simLog, "Hello world chip")
     }
+
+    it("should run phytest clocks test with X-propagation") {
+      // As above: X-propagation over random initial values. The UCIe block
+      // comes up through the stretched and synchronized uncore reset, then the
+      // bring-up steps, so an X on that path fails the run.
+      implicit val p = new IrisConfig(sim = true)
+      val simLog = Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_should_run_phytest_clocks_test_xprop",
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/phytest-clocks.riscv"),
+        fast = true,
+        xprop = true,
+        timeoutUs = 1200
+      )
+      Utils.assertLogContains(simLog, "phytest-clocks: all checks passed")
+    }
   }
 
   describe("IrisDryRun") {
