@@ -23,7 +23,7 @@ import constellation.topology._
 import constellation.noc._
 import constellation.soc.{GlobalNoCParams}
 import shuttle.common._
-import saturn.common.{VectorParams}
+import saturn.common.{VectorParams, VectorIssueStructure}
 import freechips.rocketchip.util.{AsyncQueueParams}
 import freechips.rocketchip.subsystem._
 import freechips.rocketchip.prci._
@@ -551,11 +551,24 @@ class IrisConfig(sim: Boolean = false)
         // Shuttle Tile + Saturn Cores
         // ==================================
         new shuttle.common.WithAsynchronousShuttleTiles(4, 3) ++ // Add async crossings between RocketTile and uncore
+        // The vector configuration that ran the XNNPACK int8 VME GEMMs fastest
+        // (saturn chipyard/OPUConfigs.scala's VME default): a second, FMA-only
+        // FP sequencer with integer vmul/vmacc on the integer path, so GEMM
+        // epilogues don't serialize on one FP sequencer; deeper dispatch and
+        // issue queues, since dispatch is in order and a full queue stops the
+        // next tile's loads and sf.mm; the OPU readout on its own issue queue;
+        // and Shuttle issuing vector instructions from lane 1 and vconfig
+        // instructions in pairs.
         new saturn.shuttle.WithShuttleVectorUnit(
           256,
           128,
-          VectorParams.opuMxParams
+          VectorParams.opuMxParams.copy(
+            issStructure = VectorIssueStructure.MultiFMAIntMAC,
+            vsiqEntries = 16, vdqEntries = 8, vxissqEntries = 8, vsissqEntries = 8,
+            opuReadoutIssqEntries = 8)
         ) ++
+        new shuttle.common.WithShuttleVectorIssueLane1 ++
+        new shuttle.common.WithShuttleVConfigPairs ++
         new shuttle.common.WithShuttleTileBeatBytes(16) ++
         new shuttle.common.WithTCM(size = 128L << 10, banks = 2) ++
         // ICache
