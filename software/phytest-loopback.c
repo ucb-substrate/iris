@@ -82,16 +82,17 @@ static void test_valid_on_track(uintptr_t base) {
 // Bursts with the forwarded clock gated between them, as the UCIe controller
 // parks it. The RX lanes deserialize only on clock edges, so this stops and
 // restarts the real receiver.
-// Gating uses the UCIe reset values: no preamble, one packet of postamble.
-// The clock parks high and low in turn, then always low. One packet is enough
-// after the RX dividers are realigned behind the parked clock and one 40 UI
-// gap moves the RX word boundary so every burst ends 23 UI into an RX word
-// (ucie/docs/phytest_bringup.md, section 8). With no preamble, the first edge
-// after a park must sample the burst's first data UI, so the test centres the
-// forwarded clock and restores it afterwards.
+// Gating with no preamble, as UCIe does, and two packets of postamble, which
+// cover every RX word alignment (ucie/docs/phytest_bringup.md, section 8; one,
+// the reset value, loses the run's last packet unless a clock burst first
+// lines the RX words up with the bursts). The clock
+// parks high and low in turn, then always low. With no preamble, the first
+// edge after a park must sample the burst's first data UI, so the test centres
+// the forwarded clock and restores it afterwards.
 static void test_gated_bursts(uintptr_t base) {
   const uint64_t n = 24;
   const uint64_t phase = pt_rd(base, UCIE_CLK_PHASE_SEL);
+  const uint64_t edge_sel = pt_rd(base, UCIE_CLK_GATE_EDGE_SEL);
   PT_CHECK_EQ("preamble reset value", pt_rd(base, UCIE_TX_CLK_PREAMBLE), 0);
   PT_CHECK_EQ("postamble reset value", pt_rd(base, UCIE_TX_CLK_POSTAMBLE),
               32 / UCIE_CLK_POSTAMBLE_UI);
@@ -99,27 +100,20 @@ static void test_gated_bursts(uintptr_t base) {
               pt_rd(base, UCIE_TX_CLK_PARK_ALTERNATE), 1);
   pt_set_seeds(base, pt_seed, pt_seed);
   pt_wr(base, UCIE_RX_BURST_MODE, 1);
+  // The edge select goes in before the delay, which applies both.
+  set_clk_en(base, 0);
+  set_rx_clk_en(base, 0);
+  pt_wr(base, UCIE_CLK_GATE_EDGE_SEL, PT_CENTRED_EDGE_SEL);
+  set_global_delay(base, PT_CENTRED_DELAY_TAPS);
+  reset_dividers(base);
+  set_clk_en(base, 1);
+  set_rx_clk_en(base, 1);
+  pt_wr(base, UCIE_TX_CLK_POSTAMBLE, 64 / UCIE_CLK_POSTAMBLE_UI);
   for (int alternate = 1; alternate >= 0; alternate--) {
     pt_wr(base, UCIE_TX_CLK_PARK_ALTERNATE, alternate);
-    // Gate only after `pt_arm`, because its RX datapath reset needs clock
-    // edges to release. Then realign the dividers behind the parked clock, so
-    // the next burst's first edge samples its first data UI.
-    pt_arm(base, UCIE_TX_TEST_MODE_LFSR, 1);
-    pt_wr(base, UCIE_TX_CLK_GATE, 1);
-    pt_wait_cycles(256);
-    set_clk_en(base, 0);
-    set_rx_clk_en(base, 0);
-    set_global_delay(base, PT_CENTRED_DELAY_TAPS);
-    reset_dividers(base);
-    set_clk_en(base, 1);
-    set_rx_clk_en(base, 1);
-    pt_wr(base, UCIE_TX_CLK_POSTAMBLE, 40 / UCIE_CLK_POSTAMBLE_UI);
-    pt_go(base, 1);
-    pt_wr(base, UCIE_TX_CLK_POSTAMBLE, 32 / UCIE_CLK_POSTAMBLE_UI);
 
-    // The bursts. A clock that runs or parks for whole packets moves no word
-    // boundary, so the FSMs can reset on a running clock in between.
-    pt_wr(base, UCIE_TX_CLK_GATE, 0);
+    // The bursts. Gate only after `pt_arm`, because its RX datapath reset
+    // needs clock edges to release.
     pt_wr(base, UCIE_TX_BURST_PACKETS, 6);
     pt_wr(base, UCIE_TX_IDLE_PACKETS, 10);
     pt_arm(base, UCIE_TX_TEST_MODE_LFSR, n);
@@ -139,9 +133,11 @@ static void test_gated_bursts(uintptr_t base) {
     pt_wr(base, UCIE_TX_IDLE_PACKETS, 0);
   }
   pt_wr(base, UCIE_TX_CLK_PARK_ALTERNATE, 1);
+  pt_wr(base, UCIE_TX_CLK_POSTAMBLE, 32 / UCIE_CLK_POSTAMBLE_UI);
   pt_wr(base, UCIE_RX_BURST_MODE, 0);
   set_clk_en(base, 0);
   set_rx_clk_en(base, 0);
+  pt_wr(base, UCIE_CLK_GATE_EDGE_SEL, edge_sel);
   pt_wr(base, UCIE_CLK_PHASE_SEL, phase);
   apply_clk_cfg(base);
   pt_wait_clk_cfg(base);
