@@ -9,11 +9,11 @@
 #include "ucie.h"
 
 // The forwarded clock's global delay and TX gate edge select, centred on the
-// data: the code training found on silicon; on the simulation harness, 10 taps
+// data: the code training found on silicon; on the simulation harness, 46 taps
 // with edge select 1, so that the controller's gated clock samples a frame's
 // first UI with its first edge (ucie/docs/phytest_bringup.md, step 5).
 #ifndef CENTRED_DELAY_TAPS
-#define CENTRED_DELAY_TAPS 10ULL
+#define CENTRED_DELAY_TAPS 46ULL
 #endif
 #ifndef CENTRED_EDGE_SEL
 #define CENTRED_EDGE_SEL 1ULL

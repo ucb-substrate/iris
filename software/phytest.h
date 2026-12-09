@@ -57,7 +57,7 @@
 // the first edge then samples the burst's second UI. On silicon, override
 // them with the code mainband training finds.
 #ifndef PT_CENTRED_DELAY_TAPS
-#define PT_CENTRED_DELAY_TAPS 10ULL
+#define PT_CENTRED_DELAY_TAPS 46ULL
 #endif
 #ifndef PT_CENTRED_EDGE_SEL
 #define PT_CENTRED_EDGE_SEL 1ULL
