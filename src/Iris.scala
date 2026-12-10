@@ -616,7 +616,7 @@ class IrisConfig(sim: Boolean = false)
               hasTxDebugLane = false
             )),
             UcieComplexPort(edu.berkeley.cs.uciedigital.tilelink.UcieTLParams(
-              address = 0x208000,
+              address = 0x220000,
               managerWhere = SBUS,
               numLanes = 16,
               queueParams = AsyncQueueParams(depth = 16),

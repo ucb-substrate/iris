@@ -16,7 +16,7 @@
 #include "ucie.h"
 
 #define UCIE0_REG_BASE 0x200000UL
-#define UCIE1_REG_BASE 0x208000UL
+#define UCIE1_REG_BASE 0x220000UL
 
 // Lane groups of four lanes each in the TX pattern SRAM.
 #define PT_LANE_GROUPS ((UCIE_NUM_TEST_LANES + 3) / 4)
