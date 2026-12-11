@@ -305,15 +305,27 @@ class TestHarness(
         val ram = Module(LazyModule(new FastRAM(chiptop_lazy.system.serdessers(0), p(SerialTLKey)(0), chipId = chipId)(
           chiptop_lazy.system.serdessers(0).p
         )).module)
-        ram.io.ser.in <> chiptop.serial_tl.out
-        chiptop.serial_tl.in <> ram.io.ser.out
+        val ram_ser_io = ram.io.ser.asInstanceOf[CreditedSourceSyncPhitIO]
+
+        ram_ser_io.in <> chiptop.serial_tl.out
+        ram_ser_io.clock_in := chiptop.serial_tl.clock_out
+        ram_ser_io.reset_in := chiptop.serial_tl.reset_out
+        chiptop.serial_tl.in <> ram_ser_io.out
+        chiptop.serial_tl.clock_in := ram_ser_io.clock_out
+        chiptop.serial_tl.reset_in := ram_ser_io.reset_out
         SimTSI.connect(ram.io.tsi.map(_.viewAs[TSIIO]), serialTLClock, io.reset, binaryPath, allPlusArgs)
       } else {
         val ram = Module(LazyModule(new SerialRAM(chiptop_lazy.system.serdessers(0), p(SerialTLKey)(0))(
           chiptop_lazy.system.serdessers(0).p
         )).module)
-        ram.io.ser.in <> chiptop.serial_tl.out
-        chiptop.serial_tl.in <> ram.io.ser.out
+        val ram_ser_io = ram.io.ser.asInstanceOf[CreditedSourceSyncPhitIO]
+
+        ram_ser_io.in <> chiptop.serial_tl.out
+        ram_ser_io.clock_in := chiptop.serial_tl.clock_out
+        ram_ser_io.reset_in := chiptop.serial_tl.reset_out
+        chiptop.serial_tl.in <> ram_ser_io.out
+        chiptop.serial_tl.clock_in := ram_ser_io.clock_out
+        chiptop.serial_tl.reset_in := ram_ser_io.reset_out
         SimTSI.connect(ram.io.tsi.map(_.viewAs[TSIIO]), serialTLClock, io.reset, binaryPath, allPlusArgs)
       }
     }
