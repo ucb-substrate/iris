@@ -397,10 +397,10 @@
 #define UCIE_DEBUG_MUX_REF_CLK 0x9ULL
 #define UCIE_DEBUG_MUX_RX_DATA_LSB 0xaULL
 #define UCIE_DEBUG_MUX_TX_DATA_LSB 0xbULL
-#define UCIE_DEBUG_MUX_TX_CLK 0xcULL
-#define UCIE_DEBUG_MUX_RX_CLK 0xdULL
-#define UCIE_DEBUG_MUX_TX_CLK_DIV256 0xeULL
-#define UCIE_DEBUG_MUX_RX_CLK_DIV256 0xfULL
+#define UCIE_DEBUG_MUX_TX_CLK_DIV256 0xcULL
+#define UCIE_DEBUG_MUX_RX_CLK_DIV256 0xdULL
+#define UCIE_DEBUG_MUX_TX_CLK_Q_DIV256 0xeULL
+#define UCIE_DEBUG_MUX_PHY_TEST_CLK 0xfULL
 
 // === Helper functions ===
 static inline void reset_datapath(uintptr_t base) {

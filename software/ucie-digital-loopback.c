@@ -8,14 +8,19 @@
 #include "router.h"
 #include "ucie.h"
 
-// The forwarded clock's global delay, centred on the data: the code training
-// found on silicon, 51 taps on the simulation harness.
+// The forwarded clock's global delay and TX gate edge select, centred on the
+// data: the code training found on silicon; on the simulation harness, 46 taps
+// with edge select 1, so that the controller's gated clock samples a frame's
+// first UI with its first edge (ucie/docs/phytest_bringup.md, step 5).
 #ifndef CENTRED_DELAY_TAPS
-#define CENTRED_DELAY_TAPS 51ULL
+#define CENTRED_DELAY_TAPS 46ULL
+#endif
+#ifndef CENTRED_EDGE_SEL
+#define CENTRED_EDGE_SEL 1ULL
 #endif
 
 #define UCIE0_REG_BASE 0x200000UL
-#define UCIE1_REG_BASE 0x208000UL
+#define UCIE1_REG_BASE 0x220000UL
 #define ROUTER_MMIO 0x4000
 #define CHIP_ID_ADDR 0x4080
 #define OFFCHIP_OFFSET 0x800000000L
@@ -58,11 +63,13 @@ int main(void) {
   printf("Got chip ID: %d\n", chip_id);
 
   printf("Setting up UCIe0 (digital controller)\n");
+  reg_write64(UCIE0_REG_BASE + UCIE_CLK_GATE_EDGE_SEL, CENTRED_EDGE_SEL);
   set_global_delay(UCIE0_REG_BASE, CENTRED_DELAY_TAPS);
   setup_ucie_digital(UCIE0_REG_BASE);
   printf("UCIe0 RX lanes held back %ld UI to align words\n",
          reg_read64(UCIE0_REG_BASE + UCIE_RX_UI_DELAY));
   printf("Setting up UCIe1 (digital controller)\n");
+  reg_write64(UCIE1_REG_BASE + UCIE_CLK_GATE_EDGE_SEL, CENTRED_EDGE_SEL);
   set_global_delay(UCIE1_REG_BASE, CENTRED_DELAY_TAPS);
   setup_ucie_digital(UCIE1_REG_BASE);
   printf("UCIe1 RX lanes held back %ld UI to align words\n",

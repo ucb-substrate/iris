@@ -10,7 +10,7 @@
 
 #define OFFCHIP_OFFSET 0x800000000L
 #define UCIE0_REG_BASE  0x200000UL
-#define UCIE1_REG_BASE  0x208000UL
+#define UCIE1_REG_BASE  0x220000UL
 
 int main(void) {
 

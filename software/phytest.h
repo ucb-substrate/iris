@@ -16,7 +16,7 @@
 #include "ucie.h"
 
 #define UCIE0_REG_BASE 0x200000UL
-#define UCIE1_REG_BASE 0x208000UL
+#define UCIE1_REG_BASE 0x220000UL
 
 // Lane groups of four lanes each in the TX pattern SRAM.
 #define PT_LANE_GROUPS ((UCIE_NUM_TEST_LANES + 3) / 4)
@@ -49,13 +49,18 @@
 #define PT_SB_BYPASS_MHZ 800ULL
 #endif
 
-// Global delay taps that centre the forwarded clock on the data of a
-// looped-back link at 16 GT/s on the Iris harness (as in the UCIe repo's tests
-// and `setup_ucie_digital`). The reset value, the longest delay, works for a
-// free-running clock but leaves a gated burst's first data UI with no edge.
-// On silicon, override it with the code mainband training finds.
+// The global delay taps and TX gate edge select that centre the forwarded
+// clock on the data of a looped-back link at 16 GT/s on the Iris harness, as
+// in the UCIe repo's tests (`Codegen.digitalGlobalDelayTaps` and
+// `digitalClkGateEdgeSel`): the first edge after a park samples a gated
+// burst's first data UI. The reset values work for a free-running clock, but
+// the first edge then samples the burst's second UI. On silicon, override
+// them with the code mainband training finds.
 #ifndef PT_CENTRED_DELAY_TAPS
-#define PT_CENTRED_DELAY_TAPS 51ULL
+#define PT_CENTRED_DELAY_TAPS 46ULL
+#endif
+#ifndef PT_CENTRED_EDGE_SEL
+#define PT_CENTRED_EDGE_SEL 1ULL
 #endif
 
 static int pt_failures = 0;

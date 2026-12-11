@@ -262,7 +262,7 @@ class TinyIrisConfig(sim: Boolean = false)
               sim = sim
             ),
             edu.berkeley.cs.uciedigital.tilelink.UcieTLParams(
-              address = 0x208000,
+              address = 0x220000,
               managerWhere = SBUS,
               numLanes = 16,
               includeDefaultModels = true,

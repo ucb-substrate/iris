@@ -20,13 +20,13 @@ Both links are chiplet-router ports with 16 lanes (`src/Iris.scala`). Their
 |---|---|---|
 | IrisTop IO | `c2c_ucie0` | `c2c_ucie1` |
 | Chiplet-router port (and `program_router` `port` argument) | 0 | 1 |
-| `UcieTLParams.address` (`base`) | `0x200000` | `0x208000` |
-| PhyTest and lane registers (`UcieTLRegs`, PHY test clock) | `0x200000`–`0x203BFF` | `0x208000`–`0x20BBFF` |
-| Controller controls and UCIe spec registers (`UcieController`, TX sideband clock) | `0x203C00`–`0x207FFF` | `0x20BC00`–`0x20FFFF` |
-| Clock and reset registers (`UcieClkRegs`, chip clock) | `0x210000`–`0x210FFF` | `0x218000`–`0x218FFF` |
+| `UcieTLParams.address` (`base`) | `0x200000` | `0x220000` |
+| PhyTest and lane registers (`UcieTLRegs`, PHY test clock) | `0x200000`–`0x203BFF` | `0x220000`–`0x223BFF` |
+| Controller controls and UCIe spec registers (`UcieController`, TX sideband clock) | `0x203C00`–`0x20BFFF` | `0x223C00`–`0x22BFFF` |
+| Clock and reset registers (`UcieClkRegs`, chip clock) | `0x210000`–`0x210FFF` | `0x230000`–`0x230FFF` |
 | Module (`moduleId`) | `UcieTL` (0) | `UcieTL_1` (1) |
 
-Everything outside these windows is unmapped, including `0x211000`–`0x217FFF` and `0x219000` up.
+Everything outside these windows is unmapped, including `0x20C000`–`0x20FFFF`, `0x211000`–`0x21FFFF`, `0x22C000`–`0x22FFFF` and `0x231000` up.
 Iris removed the error device from every bus, so an unmapped access
 gets no error response. **It hangs** (inference: nothing on the bus can answer it).
 
@@ -37,17 +37,17 @@ submodule moves (section 5).
 
 | Register | Offset | Link 0 | Link 1 | Safe before `ucieRst` = 0? |
 |---|---|---|---|---|
-| `UCIE_MAIN_CLK_SEL` | `0x10000` | `0x210000` | `0x218000` | yes |
-| `UCIE_PHY_TEST_CLK_BYPASS_EN` | `0x10038` | `0x210038` | `0x218038` | yes |
-| `UCIE_CLK_EN` / `UCIE_RX_CLK_EN` | `0x10048` / `0x10050` | `0x210048` / `0x210050` | `0x218048` / `0x218050` | yes |
-| `UCIE_CLK_CFG_BUSY` | `0x10088` | `0x210088` | `0x218088` | yes |
-| `UCIE_CLK_CFG_UNGATE_REQ` | `0x100A0` | `0x2100A0` | `0x2180A0` | yes |
-| `UCIE_PLL_LOCK_OBSERVED` | `0x100A8` | `0x2100A8` | `0x2180A8` | yes |
-| `UCIE_RST` (reset value 1) | `0x100B0` | `0x2100B0` | `0x2180B0` | yes |
-| `UCIE_PHY_TEST_CLK_EN` | `0x100D8` | `0x2100D8` | `0x2180D8` | yes |
-| `UCIE_TX_TEST_STATE` | `0x128` | `0x200128` | `0x208128` | **no**: needs `ucieRst` = 0 and a running PHY test clock |
-| `UCIE_RX_IDLE_WORDS_OBSERVED` | `0x3C8` | `0x2003C8` | `0x2083C8` | no |
-| `UCIE_TX_TEST_FIFO_UNDERFLOW` / `UCIE_RX_TEST_FIFO_OVERFLOW` | `0x3850` / `0x3858` | `0x203850` / `0x203858` | `0x20B850` / `0x20B858` | no |
+| `UCIE_MAIN_CLK_SEL` | `0x10000` | `0x210000` | `0x230000` | yes |
+| `UCIE_PHY_TEST_CLK_BYPASS_EN` | `0x10038` | `0x210038` | `0x230038` | yes |
+| `UCIE_CLK_EN` / `UCIE_RX_CLK_EN` | `0x10048` / `0x10050` | `0x210048` / `0x210050` | `0x230048` / `0x230050` | yes |
+| `UCIE_CLK_CFG_BUSY` | `0x10088` | `0x210088` | `0x230088` | yes |
+| `UCIE_CLK_CFG_UNGATE_REQ` | `0x100A0` | `0x2100A0` | `0x2300A0` | yes |
+| `UCIE_PLL_LOCK_OBSERVED` | `0x100A8` | `0x2100A8` | `0x2300A8` | yes |
+| `UCIE_RST` (reset value 1) | `0x100B0` | `0x2100B0` | `0x2300B0` | yes |
+| `UCIE_PHY_TEST_CLK_EN` | `0x100D8` | `0x2100D8` | `0x2300D8` | yes |
+| `UCIE_TX_TEST_STATE` | `0x128` | `0x200128` | `0x220128` | **no**: needs `ucieRst` = 0 and a running PHY test clock |
+| `UCIE_RX_IDLE_WORDS_OBSERVED` | `0x3C8` | `0x2003C8` | `0x2203C8` | no |
+| `UCIE_TX_TEST_FIFO_UNDERFLOW` / `UCIE_RX_TEST_FIFO_OVERFLOW` | `0x3850` / `0x3858` | `0x203850` / `0x203858` | `0x223850` / `0x223858` | no |
 
 Other Iris addresses that bring-up programs use (`software/router.h`): the
 chiplet-router table at `0x4000` (32 bytes per entry, 4 entries), and the chip ID register at
@@ -65,7 +65,7 @@ only names which bus that is. The link's chip clock is the `uncore` clock, share
 There are three ways in:
 
 1. **The cores.** C programs include `software/ucie.h`. Every helper takes `base` (`0x200000` or
-   `0x208000`) and uses `reg_write64`/`reg_read64` (`software/mmio.h`).
+   `0x220000`) and uses `reg_write64`/`reg_read64` (`software/mmio.h`).
 2. **TSI over serial TileLink.**
    - IrisTop's `serial_tl` port carries 16-bit phits on the tapeout config, 32-bit with `sim`.
      `serial_tl.clock_in` clocks it from outside.
@@ -134,14 +134,14 @@ Chip-level clock pins are separate from the UCIe ones:
 - Bring up first at ÷4 (4 GT/s off an 8 GHz bypass), not on a slow bypass clock
   (`phytest_bringup.md` §1.2 and step 5).
 - PhyTest never needs the sideband clock. But an unclocked sideband domain wedges the bus if
-  anything touches the controller window (`0x203C00`/`0x20BC00` and up).
+  anything touches the controller window (`0x203C00`/`0x223C00` and up).
 
 ---
 
 ## 4. Bump and link mapping
 
 - `c2c_ucie0` is `system.d2d_port_ios(0)`, chiplet-router port 0: the `UcieTL` at `0x200000`.
-- `c2c_ucie1` is `system.d2d_port_ios(1)`, port 1: the `UcieTL_1` at `0x208000`.
+- `c2c_ucie1` is `system.d2d_port_ios(1)`, port 1: the `UcieTL_1` at `0x220000`.
 
 Port order is the order of `ChipletRoutingParams.ports`.
 
@@ -247,7 +247,7 @@ what it read instead of stopping. The program exits nonzero if any check failed.
 
 | Program | Topology | What it covers |
 |---|---|---|
-| `phytest-loopback.c` | each link looped back onto itself (the single-chip harness, or a loopback board) | On both links: clock meters against the board clocks; LFSR run with distinct per-lane seeds; injected errors counted exactly once; `rxSelfSync` with every RX seed wrong; valid moved onto track at both ends; gated-clock bursts the UCIe way after the training in `phytest_bringup.md` §8.3, parking alternately and always low, with the forwarded clock centred (`PT_CENTRED_DELAY_TAPS` in `phytest.h`: 51 on the harness, the trained code on silicon); no RX words while parked; manual pattern into the capture SRAM; error-triggered capture; `rxStartMode` immediate; track counters; the loopback lane and its FIFO flags; per-lane fixed and inverted sources; one injected error found by lane, UI and class; the observation bumps (on for that test only) and the TX debug lane; the sideband tester |
+| `phytest-loopback.c` | each link looped back onto itself (the single-chip harness, or a loopback board) | On both links: clock meters against the board clocks; LFSR run with distinct per-lane seeds; injected errors counted exactly once; `rxSelfSync` with every RX seed wrong; valid moved onto track at both ends; gated-clock bursts the UCIe way with two packets of postamble (`phytest_bringup.md` §8.3), parking alternately and always low, with the forwarded clock centred (`PT_CENTRED_DELAY_TAPS` and `PT_CENTRED_EDGE_SEL` in `phytest.h`: 10 taps and edge select 1 on the harness, the trained code on silicon); no RX words while parked; manual pattern into the capture SRAM; error-triggered capture; `rxStartMode` immediate; track counters; the loopback lane and its FIFO flags; per-lane fixed and inverted sources; one injected error found by lane, UI and class; the observation bumps (on for that test only) and the TX debug lane; the sideband tester |
 | `phytest-clocks.c` | UCIe0 looped back | TX divider at /1, /2, /4 off the bypass pin; PHY test clock onto PLL8 /8, stopping the program (instead of hanging the bus) if a moved clock doesn't run; main clock onto PLL8 and PLL12; a PHY test clock too slow for the link, which must set both FIFO flags (below), and the recovery; TX queue capped at 8 words with the PHY test clock at twice the packet clock (at equal rates 8 runs dry and 10 holds); sideband clock onto PLL8 /10; every clock meter after every move, and no PLL lock lost |
 | `phytest-two-chip.c` | two chips, each one's UCIe1 wired to the other's UCIe0 (the two-chip ring, or two chips on a package) | an LFSR run each way; each RX hears only the TX wired to it; `rxManualCheck` scoring the partner's manual pattern against this chip's TX pattern SRAM, with one reference word deliberately wrong |
 
