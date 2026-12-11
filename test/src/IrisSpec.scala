@@ -165,6 +165,9 @@ class TestDriver(timeoutUs: Long)
       | input success,
       | output reg reset
       |);
+      | // Own time unit: the UCIe behavioral clock models set `timescale 1ps,
+      | // which otherwise carries over and turns the 10 ns reset into 10 ps.
+      | timeunit 1ns/1ps;
       |`ifdef DEBUG
       | reg [2047:0] fsdbfile = 0;
       |`endif
