@@ -333,7 +333,7 @@ class WithIrisRocketCore
   *   expands the serial-TL phit/flit to 32b so simulation can load binaries
   *   faster, and keeps the TileLink monitors.
   */
-class WithIrisUncore(sim: Boolean = false)
+class WithIrisUncore(sim: Boolean = false, busMHz: Double = 500.0)
     extends Config(
       // TileLink monitors are simulation-only assertion logic; keep them out of
       // anything headed for synthesis.
@@ -472,14 +472,14 @@ class WithIrisUncore(sim: Boolean = false)
         new freechips.rocketchip.subsystem.WithDontDriveBusClocksFromSBus ++
         /** add default EICG_wrapper clock gate model */
         new freechips.rocketchip.subsystem.WithClockGateModel ++
-        new edu.berkeley.cs.chippy.clocking.WithPeripheryBusFrequency(500.0) ++
-        new edu.berkeley.cs.chippy.clocking.WithMemoryBusFrequency(500.0) ++
-        new edu.berkeley.cs.chippy.clocking.WithControlBusFrequency(500.0) ++
-        new edu.berkeley.cs.chippy.clocking.WithSystemBusFrequency(500.0) ++
-        new edu.berkeley.cs.chippy.clocking.WithFrontBusFrequency(500.0) ++
+        new edu.berkeley.cs.chippy.clocking.WithPeripheryBusFrequency(busMHz) ++
+        new edu.berkeley.cs.chippy.clocking.WithMemoryBusFrequency(busMHz) ++
+        new edu.berkeley.cs.chippy.clocking.WithControlBusFrequency(busMHz) ++
+        new edu.berkeley.cs.chippy.clocking.WithSystemBusFrequency(busMHz) ++
+        new edu.berkeley.cs.chippy.clocking.WithFrontBusFrequency(busMHz) ++
         new Config((site, here, up) => { case OffchipBusKey =>
           up(OffchipBusKey, site)
-            .copy(dtsFrequency = Some(BigInt((500.0 * 1e6).toLong)))
+            .copy(dtsFrequency = Some(BigInt((busMHz * 1e6).toLong)))
         }) ++
 
         /** Unspecified clocks within a bus will receive the bus frequency if
@@ -498,8 +498,14 @@ class WithIrisUncore(sim: Boolean = false)
 /** Digital chip configuration.
   *
   * Simulation flag expands tilelink bus to allow faster binary loading.
+  *
+  * @param noc
+  *   the SBUS is the Constellation NoC below; without it, rocket-chip's default
+  *   SBUS crossbar.
+  * @param busMHz
+  *   the uncore bus frequencies (`WithIrisUncore`).
   */
-class IrisConfig(sim: Boolean = false)
+class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500.0)
     extends Config(
       new WithIrisTileClockGater ++
       new WithIrisTacitTrace(sim) ++
@@ -507,6 +513,7 @@ class IrisConfig(sim: Boolean = false)
         // ==================================
         // Set up buses
         // ==================================
+        (if (!noc) Parameters.empty else
         new constellation.soc.WithSbusNoC(
           IrisNoCParams(
             constellation.protocol.DiplomaticNetworkNodeMapping(
@@ -537,7 +544,7 @@ class IrisConfig(sim: Boolean = false)
             )
           ),
           inlineNoC = true
-        ) ++
+        )) ++
         new WithIrisBusTweaks ++
 
         // ==================================
@@ -639,7 +646,7 @@ class IrisConfig(sim: Boolean = false)
               managerBuffer = BufferParams.default
             ))
         ))) ++
-        new WithIrisUncore(sim)
+        new WithIrisUncore(sim, busMHz)
     )
 
 
