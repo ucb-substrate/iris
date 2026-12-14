@@ -50,14 +50,14 @@
 #endif
 
 // The global delay taps and TX gate edge select that centre the forwarded
-// clock on the data of a looped-back link at 16 GT/s on the Iris harness, as
-// in the UCIe repo's tests (`Codegen.digitalGlobalDelayTaps` and
-// `digitalClkGateEdgeSel`): the first edge after a park samples a gated
-// burst's first data UI. The reset values work for a free-running clock, but
-// the first edge then samples the burst's second UI. On silicon, override
-// them with the code mainband training finds.
+// clock on the data of a looped-back link at 16 GT/s on the Iris harness,
+// copied from the UCIe repo's tests (`Codegen.digitalGlobalDelayTaps` and
+// `digitalClkGateEdgeSel`; update them together): the first edge after a park
+// samples a gated burst's first data UI. The reset values work for a
+// free-running clock, but the first edge then samples the burst's second UI.
+// On silicon, override them with the code mainband training finds.
 #ifndef PT_CENTRED_DELAY_TAPS
-#define PT_CENTRED_DELAY_TAPS 46ULL
+#define PT_CENTRED_DELAY_TAPS 34ULL
 #endif
 #ifndef PT_CENTRED_EDGE_SEL
 #define PT_CENTRED_EDGE_SEL 1ULL

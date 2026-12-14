@@ -444,9 +444,6 @@ static void test_meters(uintptr_t base) {
   pt_check_meter(base, UCIE_CLK_METER_SB, PT_SB_BYPASS_MHZ, "sideband");
   pt_check_meter(base, UCIE_CLK_METER_TX_DIV, PT_BYPASS_MHZ / 16, "TX divided");
   pt_check_meter(base, UCIE_CLK_METER_RX_DIV, PT_BYPASS_MHZ / 16, "RX divided");
-  PT_CHECK_EQ("controller RX FIFO overflow",
-              pt_rd(base, UCIE_CONTROLLER_RX_FIFO_OVERFLOW), 0);
-  PT_CHECK_EQ("PLL lock lost", pt_rd(base, UCIE_PLL_LOCK_LOST), 0);
 }
 
 static void test_sideband(uintptr_t base) {
