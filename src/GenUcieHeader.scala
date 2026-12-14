@@ -29,26 +29,30 @@ object GenUcieHeader {
   def render(): String = {
     val ports = uciePorts
     // The header holds one register layout, so every port has to agree on
-    // everything that layout depends on. Address, moduleId and the clock
-    // distribution netlist do not reach it: the offsets are relative to each
-    // port's own MMIO base, the moduleId only names modules, and the netlist is
-    // physical design. Nor does `hasTxDebugLane`: a port without the lane
-    // keeps its registers' slots, holding nothing.
+    // everything that layout depends on. Address, moduleId, the clock
+    // distribution netlist and the DCC controller's source do not reach it:
+    // the offsets are relative to each port's own MMIO base, the moduleId only
+    // names modules, and the other two are physical design. Nor do
+    // `hasTxDebugLane` and the PSIJ macros: a port without one keeps its
+    // registers' slots, holding nothing.
     val canonical = ports.map(
       _.copy(
         address = ports.head.address,
         moduleId = ports.head.moduleId,
         clkDistLayout = ports.head.clkDistLayout,
-        hasTxDebugLane = true
+        dccCalImpl = ports.head.dccCalImpl,
+        hasTxDebugLane = true,
+        psijTrackerLane = ports.flatMap(_.psijTrackerLane).headOption,
+        hasPsijPll = ports.exists(_.hasPsijPll)
       )
     )
     require(
       canonical.forall(_ == canonical.head),
       "UCIe ports must share a register layout, but their parameters differ " +
-        s"beyond address, moduleId, clock distribution and TX debug lane: ${canonical.distinct.mkString("\n")}"
+        s"beyond address, moduleId, clock distribution, DCC controller, TX debug lane and PSIJ macros: ${canonical.distinct.mkString("\n")}"
     )
-    // Rendered with the lane, so its registers come out as real ones; on a
-    // port without it they read 0 and drop writes.
+    // Rendered with the lane and the PSIJ macros, so their registers come out
+    // as real ones; on a port without one they read 0 and drop writes.
     edu.berkeley.cs.uciedigital.tilelink.GenUcieHeader
       .render(canonical.head, regenCommand)
   }

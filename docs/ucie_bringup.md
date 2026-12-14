@@ -150,8 +150,9 @@ Each `c2c_uciek` has two parts:
   `rxTrack`, `rxClkP`, `rxClkN`, `sbTxClk`, `sbTxData`, `sbRxClk`, `sbRxData`, plus the four clock
   inputs of section 3.
 - `debug`: the observation outputs `mux0` and `mux1`, each watching any of sixteen clocks and data
-  taps through its own 16:1 mux (`UCIE_DEBUG_MUX_SEL`), and `txData`, the TX debug lane. Each is
-  off until software enables its driver.
+  taps through its own 16:1 mux (`UCIE_DEBUG_MUX_SEL`), and `txData`, the TX debug lane. The two
+  mux bumps' drivers have no enable, so each always drives what its mux picks. `txData` is off
+  until software turns on the lane's driver.
 
 Chisel flattens the names with underscores, for example `c2c_ucie0_phy_bypassClk`.
 
@@ -225,8 +226,8 @@ track and the forwarded clock have their own bumps.
   11. Hand the link to the UCIe controller (step 12): `setup_ucie_digital` on a link looped back
       onto itself; by hand between two chips, since `align_rx_words` can't measure across them.
 - **Lessons from Kodiak, the previous chip** (`phytest_bringup.md` steps 4-9). The generated
-  helpers already apply them: observation pad drivers off during link tests (`setup_ucie` leaves
-  them off; `enable_debug_drivers` turns them on for a scope), a distinct LFSR seed per lane
+  helpers already apply them: no clock on the observation bumps during link tests (`setup_ucie`
+  leaves both muxes on select 0 and the TX debug lane's driver off), a distinct LFSR seed per lane
   (`seed_lfsrs`), and `run_lfsr` waiting until the packet count stops climbing. Kodiak's RX
   hand-over and vref settings don't apply: Iris's RX front end is different.
 - **Physical design and lab checks this page can't settle:**

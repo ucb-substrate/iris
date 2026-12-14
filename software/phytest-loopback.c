@@ -317,9 +317,10 @@ static void test_loopback_lane(uintptr_t base) {
   reset_fsms(base);
 }
 
-// The observation bumps, which `setup_ucie` leaves off. Only this test turns
-// them on and drives each: the TX data debug lane runs, `mux0` watches the TX
-// divided clock, and `mux1` watches RX data lane 0, which gets traffic. The
+// The observation bumps, which `setup_ucie` leaves on a quiet select, and the
+// TX data debug lane, whose driver it leaves off. Only this test drives each:
+// the TX data debug lane runs, `mux0` watches the TX divided clock, and `mux1`
+// watches RX data lane 0, which gets traffic. The
 // simulation harness checks every bump toggled; on the bench, probe them with
 // a scope now. The debug lane only drives a bump, so software can check only
 // that it runs to completion without starving.
@@ -327,7 +328,7 @@ static void test_loopback_lane(uintptr_t base) {
 // A link built without the debug lane keeps its registers, which read 0 and
 // drop writes, so a register that doesn't read back says the lane is absent.
 static void test_observation(uintptr_t base) {
-  enable_debug_drivers(base, 1);
+  pt_wr(base, UCIE_DEBUG_TXCTL_TILE, UCIE_ENABLE_TX_CTL);
   pt_wr(base, UCIE_DEBUG_MUX_SEL, UCIE_DEBUG_MUX_TX_DIV_CLK);
   pt_wr(base, UCIE_DEBUG_MUX_SEL + UCIE_DEBUG_MUX_SEL_WIDTH,
         UCIE_DEBUG_MUX_RX_DATA_LSB);
@@ -347,10 +348,10 @@ static void test_observation(uintptr_t base) {
   } else {
     printf("[%s] no TX data debug lane on this link\n", pt_port);
   }
-  pt_lfsr_check(base, N_PACKETS, "LFSR run with the observation drivers on");
+  pt_lfsr_check(base, N_PACKETS, "LFSR run with the observation bumps busy");
   pt_wr(base, UCIE_DEBUG_MUX_SEL, 0);
   pt_wr(base, UCIE_DEBUG_MUX_SEL + UCIE_DEBUG_MUX_SEL_WIDTH, 0);
-  enable_debug_drivers(base, 0);
+  pt_wr(base, UCIE_DEBUG_TXCTL_TILE, UCIE_DISABLE_TX_CTL);
 }
 
 // ===== Per-lane sources and error diagnostics =====
