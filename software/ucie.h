@@ -144,29 +144,28 @@
 #define UCIE_RX_ERR_RISE_ZERO 0x3598ULL
 #define UCIE_RX_ERR_FALL_ONE 0x35a0ULL
 #define UCIE_RX_ERR_FALL_ZERO 0x35a8ULL
-#define UCIE_CONTROLLER_RX_FIFO_OVERFLOW 0x35b0ULL
-#define UCIE_TX_QUEUE_LIMIT 0x35b8ULL
-#define UCIE_TX_CLK_PARK_ALTERNATE 0x35c0ULL
-#define UCIE_RX_FRAME_OFFSET 0x35c8ULL
-#define UCIE_TX_UI_DELAY 0x35d0ULL
+#define UCIE_TX_QUEUE_LIMIT 0x35b0ULL
+#define UCIE_TX_CLK_PARK_ALTERNATE 0x35b8ULL
+#define UCIE_RX_FRAME_OFFSET 0x35c0ULL
+#define UCIE_TX_UI_DELAY 0x35c8ULL
 #define UCIE_TX_UI_DELAY_WIDTH 0x8ULL
-#define UCIE_RX_UI_DELAY 0x3670ULL
+#define UCIE_RX_UI_DELAY 0x3668ULL
 #define UCIE_RX_UI_DELAY_WIDTH 0x8ULL
-#define UCIE_RX_VALID_START_THRESHOLD 0x3700ULL
-#define UCIE_DEBUG_TXCTL_SAMPLE_NEGEDGE 0x3708ULL
-#define UCIE_RX_AUTO_SEED 0x3710ULL
-#define UCIE_TL_RX_FIFO_OVERFLOW 0x3718ULL
-#define UCIE_DCC_TARGET 0x3720ULL
-#define UCIE_TX_DCC 0x3728ULL
+#define UCIE_RX_VALID_START_THRESHOLD 0x36f8ULL
+#define UCIE_DEBUG_TXCTL_SAMPLE_NEGEDGE 0x3700ULL
+#define UCIE_RX_AUTO_SEED 0x3708ULL
+#define UCIE_TL_RX_FIFO_OVERFLOW 0x3710ULL
+#define UCIE_DCC_TARGET 0x3718ULL
+#define UCIE_TX_DCC 0x3720ULL
 #define UCIE_TX_DCC_WIDTH 0x8ULL
-#define UCIE_RX_DCC 0x37d8ULL
+#define UCIE_RX_DCC 0x37d0ULL
 #define UCIE_RX_DCC_WIDTH 0x8ULL
-#define UCIE_TX_DCC_STATUS 0x3880ULL
+#define UCIE_TX_DCC_STATUS 0x3878ULL
 #define UCIE_TX_DCC_STATUS_WIDTH 0x8ULL
-#define UCIE_RX_DCC_STATUS 0x3930ULL
+#define UCIE_RX_DCC_STATUS 0x3928ULL
 #define UCIE_RX_DCC_STATUS_WIDTH 0x8ULL
-#define UCIE_RX_CLK_P_WORDS 0x39d8ULL
-#define UCIE_TX_CLK_P_FROM_SRAM 0x39e0ULL
+#define UCIE_RX_CLK_P_WORDS 0x39d0ULL
+#define UCIE_TX_CLK_P_FROM_SRAM 0x39d8ULL
 #define UCIE_PCIE_EXT_CAP_ID 0x4000ULL
 #define UCIE_DVSEC_VENDOR_ID 0x4004ULL
 #define UCIE_DVSEC_ID 0x4008ULL
@@ -245,6 +244,7 @@
 #define UCIE_TRDCK_P_REPAIR 0x6134ULL
 #define UCIE_VENDOR_REG_BLOCK_RSVD 0x700cULL
 #define UCIE_REMOTE_RX_TERMINATED 0x7038ULL
+#define UCIE_RX_TERM_AT_RATE 0x703cULL
 #define UCIE_TRAIN_SW_JOBS_EN 0x7040ULL
 #define UCIE_TRAIN_JOB_TEST_KIND 0x704cULL
 #define UCIE_TRAIN_CTRL_FINISH 0x7050ULL
@@ -267,66 +267,68 @@
 #define UCIE_PWR_GOOD 0x3c08ULL
 #define UCIE_RETRY_TRAINING_AMT 0x3c10ULL
 #define UCIE_CONTROLLER_RST 0x3c18ULL
+#define UCIE_REPAIR_CLK_BYPASS 0x3c20ULL
+#define UCIE_RX_TERM_FROM_PHY_TEST 0x3c28ULL
+#define UCIE_TX_EQ_FROM_PHY_TEST 0x3c30ULL
 #define UCIE_MAIN_CLK_SEL 0x10000ULL
 #define UCIE_PLL8_EN 0x10008ULL
 #define UCIE_PLL12_EN 0x10010ULL
-#define UCIE_X2_EN 0x10018ULL
-#define UCIE_TX_CLK_DIV 0x10020ULL
-#define UCIE_TX_CLK_PHASE 0x10028ULL
-#define UCIE_PHY_TEST_CLK_DIV 0x10030ULL
-#define UCIE_PHY_TEST_CLK_BYPASS_EN 0x10038ULL
-#define UCIE_CLK_PHASE_SEL 0x10040ULL
-#define UCIE_CLK_EN 0x10048ULL
-#define UCIE_RX_CLK_EN 0x10050ULL
-#define UCIE_FREQ_SEL_AUTO_EN 0x10058ULL
-#define UCIE_FREQ_SEL_OBSERVED 0x10060ULL
-#define UCIE_SB_CLK_DIV 0x10068ULL
-#define UCIE_SB_CLK_BYPASS_EN 0x10070ULL
-#define UCIE_RX_CLK_FROM_TX_Q 0x10078ULL
-#define UCIE_CLK_CFG_APPLY 0x10080ULL
-#define UCIE_CLK_CFG_BUSY 0x10088ULL
-#define UCIE_CLK_CFG_UNGATE_SRC 0x10090ULL
-#define UCIE_CLK_CFG_UNGATE_DELAY 0x10098ULL
-#define UCIE_CLK_CFG_UNGATE_REQ 0x100a0ULL
-#define UCIE_PLL_LOCK_OBSERVED 0x100a8ULL
-#define UCIE_RST 0x100b0ULL
-#define UCIE_PHY_TEST_CLK_SRC_SEL 0x100b8ULL
-#define UCIE_SB_CLK_SRC_SEL 0x100c0ULL
-#define UCIE_TX_DIVIDER_RST 0x100c8ULL
-#define UCIE_RX_DIVIDER_RST 0x100d0ULL
-#define UCIE_PHY_TEST_CLK_EN 0x100d8ULL
-#define UCIE_SB_CLK_EN 0x100e0ULL
-#define UCIE_CLK_CFG_GATE_PHY_TEST 0x100e8ULL
-#define UCIE_CLK_CFG_GATE_SB 0x100f0ULL
-#define UCIE_CLK_MANUAL_EN 0x100f8ULL
-#define UCIE_MANUAL_CLKS_READY 0x10100ULL
-#define UCIE_MANUAL_CLKS_READY_FREQ_SEL 0x10108ULL
-#define UCIE_MANUAL_CLKS_UNGATED 0x10110ULL
-#define UCIE_CLK_METER_PHY_TEST 0x10118ULL
-#define UCIE_CLK_METER_SB 0x10120ULL
-#define UCIE_CLK_METER_TX_DIV 0x10128ULL
-#define UCIE_CLK_METER_RX_DIV 0x10130ULL
-#define UCIE_PLL_LOCK_LOST 0x10138ULL
-#define UCIE_CLK_GATE_EDGE_SEL 0x10140ULL
-#define UCIE_CLK_PHASE_AUTO_APPLY 0x10148ULL
-#define UCIE_PLL8_AUTO_EN 0x10150ULL
-#define UCIE_PLL8_KP 0x10158ULL
-#define UCIE_PLL8_KI 0x10160ULL
-#define UCIE_PLL8_CODE_INIT 0x10168ULL
-#define UCIE_PLL8_CODE_BYP 0x10170ULL
-#define UCIE_PLL8_DBIAS 0x10178ULL
-#define UCIE_PLL12_AUTO_EN 0x10180ULL
-#define UCIE_PLL12_KP 0x10188ULL
-#define UCIE_PLL12_KI 0x10190ULL
-#define UCIE_PLL12_CODE_INIT 0x10198ULL
-#define UCIE_PLL12_CODE_BYP 0x101a0ULL
-#define UCIE_PLL12_DBIAS 0x101a8ULL
-#define UCIE_PLL8_DCOARSE 0x101b0ULL
-#define UCIE_PLL8_CODE_FULL 0x101b8ULL
-#define UCIE_PLL8_CODE_INT 0x101c0ULL
-#define UCIE_PLL12_CODE_FULL 0x101c8ULL
-#define UCIE_PLL12_CODE_INT 0x101d0ULL
-#define UCIE_CLK_CFG_GATE_DWELL 0x101d8ULL
+#define UCIE_TX_CLK_DIV 0x10018ULL
+#define UCIE_TX_CLK_PHASE 0x10020ULL
+#define UCIE_PHY_TEST_CLK_DIV 0x10028ULL
+#define UCIE_PHY_TEST_CLK_BYPASS_EN 0x10030ULL
+#define UCIE_CLK_PHASE_SEL 0x10038ULL
+#define UCIE_CLK_EN 0x10040ULL
+#define UCIE_RX_CLK_EN 0x10048ULL
+#define UCIE_FREQ_SEL_AUTO_EN 0x10050ULL
+#define UCIE_FREQ_SEL_OBSERVED 0x10058ULL
+#define UCIE_SB_CLK_DIV 0x10060ULL
+#define UCIE_SB_CLK_BYPASS_EN 0x10068ULL
+#define UCIE_RX_CLK_FROM_TX_Q 0x10070ULL
+#define UCIE_CLK_CFG_APPLY 0x10078ULL
+#define UCIE_CLK_CFG_BUSY 0x10080ULL
+#define UCIE_CLK_CFG_UNGATE_SRC 0x10088ULL
+#define UCIE_CLK_CFG_UNGATE_DELAY 0x10090ULL
+#define UCIE_CLK_CFG_UNGATE_REQ 0x10098ULL
+#define UCIE_RST 0x100a0ULL
+#define UCIE_PHY_TEST_CLK_SRC_SEL 0x100a8ULL
+#define UCIE_SB_CLK_SRC_SEL 0x100b0ULL
+#define UCIE_TX_DIVIDER_RST 0x100b8ULL
+#define UCIE_RX_DIVIDER_RST 0x100c0ULL
+#define UCIE_PHY_TEST_CLK_EN 0x100c8ULL
+#define UCIE_SB_CLK_EN 0x100d0ULL
+#define UCIE_CLK_CFG_GATE_PHY_TEST 0x100d8ULL
+#define UCIE_CLK_CFG_GATE_SB 0x100e0ULL
+#define UCIE_CLK_MANUAL_EN 0x100e8ULL
+#define UCIE_MANUAL_CLKS_READY 0x100f0ULL
+#define UCIE_MANUAL_CLKS_READY_FREQ_SEL 0x100f8ULL
+#define UCIE_CLK_METER_PHY_TEST 0x10100ULL
+#define UCIE_CLK_METER_SB 0x10108ULL
+#define UCIE_CLK_METER_TX_DIV 0x10110ULL
+#define UCIE_CLK_METER_RX_DIV 0x10118ULL
+#define UCIE_CLK_GATE_EDGE_SEL 0x10120ULL
+#define UCIE_CLK_PHASE_AUTO_APPLY 0x10128ULL
+#define UCIE_PLL8_AUTO_EN 0x10130ULL
+#define UCIE_PLL8_KP 0x10138ULL
+#define UCIE_PLL8_KI 0x10140ULL
+#define UCIE_PLL8_CODE_INIT 0x10148ULL
+#define UCIE_PLL8_CODE_BYP 0x10150ULL
+#define UCIE_PLL8_DBIAS 0x10158ULL
+#define UCIE_PLL12_AUTO_EN 0x10160ULL
+#define UCIE_PLL12_KP 0x10168ULL
+#define UCIE_PLL12_KI 0x10170ULL
+#define UCIE_PLL12_CODE_INIT 0x10178ULL
+#define UCIE_PLL12_CODE_BYP 0x10180ULL
+#define UCIE_PLL12_DBIAS 0x10188ULL
+#define UCIE_PLL8_DCOARSE 0x10190ULL
+#define UCIE_PLL8_CODE_FULL 0x10198ULL
+#define UCIE_PLL8_CODE_INT 0x101a0ULL
+#define UCIE_PLL12_CODE_FULL 0x101a8ULL
+#define UCIE_PLL12_CODE_INT 0x101b0ULL
+#define UCIE_CLK_CFG_GATE_DWELL 0x101b8ULL
+#define UCIE_RX_CLK_DETECT_STATUS 0x101c0ULL
+#define UCIE_CLK_PHASE_FROM_TABLE 0x101c8ULL
+#define UCIE_REPAIR_CLK_PHASE 0x101d0ULL
 #define UCIE_RATE_CFG 0x10200ULL
 #define UCIE_RATE_CFG_WIDTH 0x8ULL
 #define UCIE_PSIJ_TRACKER_RST 0x10300ULL
@@ -415,8 +417,14 @@
 #define UCIE_SRAM_PACKETS 0x40ULL
 #define UCIE_CLK_POSTAMBLE_UI 0x2ULL
 #define UCIE_CLK_METER_WINDOW_CYCLES 0x400ULL
-#define UCIE_RATE_CFG_MAIN_CLK_SEL_LSB 0x5ULL
-#define UCIE_RATE_CFG_TX_CLK_DIV_LSB 0x3ULL
+#define UCIE_RATE_CFG_MAIN_CLK_SEL_LSB 0x4ULL
+#define UCIE_RATE_CFG_TX_CLK_DIV_LSB 0x2ULL
+#define UCIE_RATE_CFG_CLK_GATE_EDGE_SEL_LSB 0x6ULL
+#define UCIE_RATE_CFG_DELAY_TAPS_LSB 0x7ULL
+#define UCIE_RATE_CFG_TX_CLK_PHASE_LSB 0xeULL
+#define UCIE_REPAIR_CLK_PHASE_DELAY_TAPS_LSB 0x1ULL
+#define UCIE_REPAIR_CLK_PHASE_TX_CLK_PHASE_LSB 0x8ULL
+#define UCIE_REPAIR_CLK_PHASE_EN_LSB 0xbULL
 #define UCIE_TRAIN_EYE_FINE_POINTS 0x4ULL
 #define UCIE_TRAIN_EYE_FINE_STEP 0x10ULL
 #define UCIE_TRAIN_EYE_DIVS 0x3ULL
@@ -497,6 +505,12 @@ static inline void wait_tx_gate(uintptr_t base) {
 static inline void set_rate_cfg(uintptr_t base, uint64_t rate, uint64_t main_sel, uint64_t tx_div, uint64_t pll_en) {
   reg_write64(base + UCIE_RATE_CFG + rate * UCIE_RATE_CFG_WIDTH, ((main_sel << UCIE_RATE_CFG_MAIN_CLK_SEL_LSB) | (tx_div << UCIE_RATE_CFG_TX_CLK_DIV_LSB) | pll_en));
 }
+static inline void set_rate_cfg_with_phase(uintptr_t base, uint64_t rate, uint64_t main_sel, uint64_t tx_div, uint64_t pll_en, uint64_t tx_phase, uint64_t delay_taps, uint64_t edge_sel) {
+  reg_write64(base + UCIE_RATE_CFG + rate * UCIE_RATE_CFG_WIDTH, ((tx_phase << UCIE_RATE_CFG_TX_CLK_PHASE_LSB) | (delay_taps << UCIE_RATE_CFG_DELAY_TAPS_LSB) | (edge_sel << UCIE_RATE_CFG_CLK_GATE_EDGE_SEL_LSB) | (main_sel << UCIE_RATE_CFG_MAIN_CLK_SEL_LSB) | (tx_div << UCIE_RATE_CFG_TX_CLK_DIV_LSB) | pll_en));
+}
+static inline void set_repair_clk_phase(uintptr_t base, uint64_t en, uint64_t tx_phase, uint64_t delay_taps, uint64_t edge_sel) {
+  reg_write64(base + UCIE_REPAIR_CLK_PHASE, ((en << UCIE_REPAIR_CLK_PHASE_EN_LSB) | (tx_phase << UCIE_REPAIR_CLK_PHASE_TX_CLK_PHASE_LSB) | (delay_taps << UCIE_REPAIR_CLK_PHASE_DELAY_TAPS_LSB) | edge_sel));
+}
 static inline void set_freq_sel_auto(uintptr_t base, uint64_t en) {
   reg_write64(base + UCIE_FREQ_SEL_AUTO_EN, en);
 }
@@ -515,7 +529,7 @@ static inline void apply_clk_cfg(uintptr_t base) {
       }
     }
     if (busy != 0) {
-      printf("apply_clk_cfg: the apply never finished; a PLL it waits on may not be locking (see clkMeter* and pllLockObserved)\n");
+      printf("apply_clk_cfg: the apply never finished; a PLL it waits on may not be running (see clkMeter*)\n");
     }
   }
 }
@@ -733,20 +747,252 @@ static inline void setup_ucie_digital(uintptr_t base) {
   {
     uint64_t linkControl;
     linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
-    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, linkControl | 0x401ULL);
+    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xffffffffULL) | 0x401ULL);
   }
-  reg_write64(base + UCIE_UNCORR_ERR_MASK, 0x0ULL);
+  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
   reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
   {
     uint64_t linkStatus;
     linkStatus = 0x0ULL;
     for (int w = 0; w < 16777216; w++) {
-      linkStatus = reg_read64(base + UCIE_RAW_FORMAT_ENABLED);
-      if ((linkStatus >> 0xfULL) & 0x1ULL) {
+      linkStatus = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+      if ((linkStatus >> 0x2fULL) & 0x1ULL) {
         break;
       }
     }
-    if (((linkStatus >> 0xfULL) & 0x1ULL) == 0) {
+    if (((linkStatus >> 0x2fULL) & 0x1ULL) == 0) {
+      printf("setup_ucie_digital: link training never brought the link up\n");
+    }
+  }
+}
+
+static inline void setup_ucie_digital_at_rate(uintptr_t base, uint64_t rate) {
+  reg_write64(base + UCIE_RST, 0x0ULL);
+  set_clk_en(base, 0x0ULL);
+  set_rx_clk_en(base, 0x0ULL);
+  reset_dividers(base);
+  set_clk_en(base, 0x1ULL);
+  set_rx_clk_en(base, 0x1ULL);
+  for (int lane = 0; lane < 20; lane++) {
+    {
+      uint64_t tile;
+      tile = reg_read64(base + UCIE_TXCTL + lane * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
+      write_txctl(base, lane, UCIE_TXCTL_TILE_OFS, ((tile & UCIE_TX_CTL_DELAY_MASK) | (UCIE_ENABLE_TX_CTL & ~UCIE_TX_CTL_DELAY_MASK)));
+    }
+  }
+  for (int lane = 0; lane < 18; lane++) {
+    write_rxctl(base, lane, UCIE_RXCTL_RES_ON_OFS, UCIE_RX_TERMINATION);
+  }
+  align_rx_words(base);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x20ULL);
+  reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
+  reset_datapath(base);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
+  {
+    uint64_t trainMode;
+    trainMode = reg_read64(base + UCIE_TRAIN_SW_JOBS_EN);
+    reg_write64(base + UCIE_TRAIN_SW_JOBS_EN, (trainMode & 0xffffffffULL) | 0x8ULL);
+  }
+  {
+    uint64_t linkCap;
+    linkCap = reg_read64(base + UCIE_DVSEC_ID);
+    reg_write64(base + UCIE_DVSEC_ID, (linkCap & ~0xf000000000ULL) | (rate << 0x24ULL));
+  }
+  {
+    uint64_t linkControl;
+    linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xfffffc3fULL) | 0x401ULL | (rate << 0x6ULL));
+  }
+  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
+  reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
+  {
+    uint64_t linkStatus;
+    linkStatus = 0x0ULL;
+    for (int w = 0; w < 16777216; w++) {
+      linkStatus = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+      if ((linkStatus >> 0x2fULL) & 0x1ULL) {
+        break;
+      }
+    }
+    if (((linkStatus >> 0x2fULL) & 0x1ULL) == 0) {
+      printf("setup_ucie_digital: link training never brought the link up\n");
+    }
+  }
+}
+
+static inline void train_sw_center_tx(uintptr_t base, uint64_t substate) {
+  uint64_t orig;
+  uint64_t taps;
+  uint64_t pass;
+  uint64_t r;
+  uint64_t runLen;
+  uint64_t runStart;
+  uint64_t bestLen;
+  uint64_t bestStart;
+  uint64_t mid;
+  orig = reg_read64(base + UCIE_CLK_PHASE_SEL);
+  runLen = 0x0ULL;
+  runStart = 0x0ULL;
+  bestLen = 0x0ULL;
+  bestStart = 0x0ULL;
+  for (int i = 0; i < 32; i++) {
+    taps = i * 0x2ULL;
+    reg_write64(base + UCIE_CLK_PHASE_SEL, ((taps >= 64) ? ~0x0ULL : ((0x1ULL << taps) - 0x1ULL)));
+    {
+      uint64_t busy;
+      busy = 0x1ULL;
+      for (int w = 0; w < 65536; w++) {
+        busy = reg_read64(base + UCIE_CLK_CFG_BUSY);
+        if (busy == 0) {
+          break;
+        }
+      }
+      if (busy != 0) {
+        printf("train_sw_center_tx: the global delay move never finished\n");
+      }
+    }
+    reg_write64(base + UCIE_RECAL_RX_BUSY, (substate << 0x23ULL) | 0x8000000000000000ULL);
+    pass = 0x0ULL;
+    for (int w = 0; w < 4096; w++) {
+      r = reg_read64(base + UCIE_TRAIN_RESULT_PASS_VEC);
+      if (((r >> 0x30ULL) & 0x1ULL) != 0) {
+        reg_write64(base + UCIE_TRAIN_CTRL_FINISH, 0x4ULL);
+        if (((r >> 0x2eULL) & 0x1ULL) == 0) {
+          pass = ((r >> 0x2dULL) & 0x1ULL);
+          break;
+        }
+      }
+    }
+    if (pass != 0) {
+      if (runLen == 0) {
+        runStart = taps;
+      }
+      runLen = runLen + 0x1ULL;
+      if (runLen > bestLen) {
+        bestLen = runLen;
+        bestStart = runStart;
+      }
+    }
+    if (pass == 0) {
+      runLen = 0x0ULL;
+    }
+  }
+  if (bestLen == 0) {
+    reg_write64(base + UCIE_CLK_PHASE_SEL, orig);
+    {
+      uint64_t busy;
+      busy = 0x1ULL;
+      for (int w = 0; w < 65536; w++) {
+        busy = reg_read64(base + UCIE_CLK_CFG_BUSY);
+        if (busy == 0) {
+          break;
+        }
+      }
+      if (busy != 0) {
+        printf("train_sw_center_tx: the global delay move never finished\n");
+      }
+    }
+  }
+  if (bestLen != 0) {
+    mid = bestStart + ((bestLen - 0x1ULL) * 0x2ULL) / 0x2ULL;
+    reg_write64(base + UCIE_CLK_PHASE_SEL, ((mid >= 64) ? ~0x0ULL : ((0x1ULL << mid) - 0x1ULL)));
+    {
+      uint64_t busy;
+      busy = 0x1ULL;
+      for (int w = 0; w < 65536; w++) {
+        busy = reg_read64(base + UCIE_CLK_CFG_BUSY);
+        if (busy == 0) {
+          break;
+        }
+      }
+      if (busy != 0) {
+        printf("train_sw_center_tx: the global delay move never finished\n");
+      }
+    }
+  }
+}
+
+static inline void setup_ucie_digital_sw_trained(uintptr_t base, uint64_t rate) {
+  reg_write64(base + UCIE_RST, 0x0ULL);
+  set_clk_en(base, 0x0ULL);
+  set_rx_clk_en(base, 0x0ULL);
+  reset_dividers(base);
+  set_clk_en(base, 0x1ULL);
+  set_rx_clk_en(base, 0x1ULL);
+  for (int lane = 0; lane < 20; lane++) {
+    {
+      uint64_t tile;
+      tile = reg_read64(base + UCIE_TXCTL + lane * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
+      write_txctl(base, lane, UCIE_TXCTL_TILE_OFS, ((tile & UCIE_TX_CTL_DELAY_MASK) | (UCIE_ENABLE_TX_CTL & ~UCIE_TX_CTL_DELAY_MASK)));
+    }
+  }
+  for (int lane = 0; lane < 18; lane++) {
+    write_rxctl(base, lane, UCIE_RXCTL_RES_ON_OFS, UCIE_RX_TERMINATION);
+  }
+  align_rx_words(base);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x20ULL);
+  reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
+  reset_datapath(base);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
+  {
+    uint64_t trainMode;
+    trainMode = reg_read64(base + UCIE_TRAIN_SW_JOBS_EN);
+    reg_write64(base + UCIE_TRAIN_SW_JOBS_EN, (trainMode & 0xffffffffULL) | 0x1ULL);
+  }
+  reg_write64(base + UCIE_CLK_PHASE_FROM_TABLE, 0x0ULL);
+  reg_write64(base + UCIE_CLK_PHASE_AUTO_APPLY, 0x1ULL);
+  {
+    uint64_t linkCap;
+    linkCap = reg_read64(base + UCIE_DVSEC_ID);
+    reg_write64(base + UCIE_DVSEC_ID, (linkCap & ~0xf000000000ULL) | (rate << 0x24ULL));
+  }
+  {
+    uint64_t linkControl;
+    linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xfffffc3fULL) | 0x401ULL | (rate << 0x6ULL));
+  }
+  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
+  reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
+  {
+    uint64_t linkStatus;
+    uint64_t sts;
+    uint64_t cal;
+    uint64_t sub;
+    uint64_t lastSub;
+    uint64_t handled;
+    linkStatus = 0x0ULL;
+    lastSub = 0xffULL;
+    handled = 0xffULL;
+    for (int w = 0; w < 16777216; w++) {
+      linkStatus = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+      if ((linkStatus >> 0x2fULL) & 0x1ULL) {
+        break;
+      }
+      sts = reg_read64(base + UCIE_TRAIN_CTRL_FINISH);
+      cal = reg_read64(base + UCIE_CAL_SW_DONE);
+      if (((cal >> 0x20ULL) & 0x1ULL) != 0) {
+        reg_write64(base + UCIE_CAL_SW_DONE, 0x1ULL);
+      }
+      if (((sts >> 0x32ULL) & 0x1ULL) != 0) {
+        reg_write64(base + UCIE_TRAIN_CTRL_FINISH, 0x40ULL);
+      }
+      if (((sts >> 0x35ULL) & 0x1ULL) != 0) {
+        reg_write64(base + UCIE_TRAIN_CTRL_FINISH, 0x1ULL);
+      }
+      sub = (sts >> 0x2aULL) & 0x1fULL;
+      if (sub != lastSub) {
+        handled = 0xffULL;
+        lastSub = sub;
+      }
+      if (((sts >> 0x21ULL) & 0x1ULL) != 0 && sub != handled) {
+        if (sub == 0xfULL) {
+          train_sw_center_tx(base, sub);
+        }
+        reg_write64(base + UCIE_TRAIN_CTRL_FINISH, 0x1ULL);
+        handled = sub;
+      }
+    }
+    if (((linkStatus >> 0x2fULL) & 0x1ULL) == 0) {
       printf("setup_ucie_digital: link training never brought the link up\n");
     }
   }

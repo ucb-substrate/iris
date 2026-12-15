@@ -91,12 +91,10 @@ int main(void) {
   check_packet_clocks(base, PT_BYPASS_MHZ / 64);
   pt_lfsr_check(base, N_PACKETS, "bypass /4");
 
-  // PLL8 up, and the PHY test clock onto it, /8 = 1 GHz. The apply
-  // holds the PHY test clock's gate shut until PLL8 has locked.
+  // PLL8 up, and the PHY test clock onto it, /8 = 1 GHz.
   pt_begin("ucie0", "PHY test clock onto PLL8 /8");
   use_internal_clk(base, SRC_PLL8, PHY_TEST_DIV8);
   require_clocks(base, "PHY test clock onto PLL8 /8");
-  pt_wait_eq(base, UCIE_PLL_LOCK_OBSERVED, 1, "PLL8 to lock");
   pt_setup(base);
   pt_check_meter(base, UCIE_CLK_METER_PHY_TEST, 1000, "PHY test on PLL8 /8");
   pt_lfsr_check(base, N_PACKETS, "PHY test clock on PLL8, main on bypass");
@@ -164,7 +162,6 @@ int main(void) {
   pt_begin("ucie0", "sideband clock onto PLL8 /10");
   test_sideband_on_pll(base);
   pt_check_meter(base, UCIE_CLK_METER_SB, 800, "sideband on PLL8 /10");
-  PT_CHECK_EQ("PLL lock lost", pt_rd(base, UCIE_PLL_LOCK_LOST), 0);
 
   pt_finish("phytest-clocks");
   return 0;
