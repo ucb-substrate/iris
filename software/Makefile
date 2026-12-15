@@ -29,16 +29,16 @@ ARCH = rv64imafdc
 ABI = lp64d
 ARCHFLAGS = -march=$(ARCH) -mabi=$(ABI)
 
-# rv64gcv_zfh_zvfh (not $(ARCH)): the RVV kernels in ucie-vec-memcpy.c and
-# multihart-vec-amo.c need the vector extension. Kept separate so it doesn't
-# force V onto every program.
+# rv64gcv_zfh_zvfh (not $(ARCH)): the RVV kernels in ucie-vec-memcpy.c,
+# multihart-vec-amo.c and multihart-vme-gemm.c need the vector extension. Kept
+# separate so it doesn't force V onto every program.
 VEC_ARCHFLAGS = -march=rv64gcv_zfh_zvfh -mabi=$(ABI)
 
 CFLAGS  = -std=gnu99 -O2 -fno-common -fno-builtin-printf -Wall -specs=htif_nano.specs -Iinclude
 # --wrap=exit routes exit() through exit.c's fix for riscv-tools 1.0.9.
 LDFLAGS = -specs=htif_nano.specs -Wl,--wrap=exit
 
-PROGRAMS = hello hello0 hello1 router ring-hello ucie-loopback ucie-digital-loopback tacit-always tacit-dma ucie-vec-memcpy multihart-vec-amo clock-div phytest-loopback phytest-clocks phytest-two-chip
+PROGRAMS = hello hello0 hello1 router ring-hello ucie-loopback ucie-digital-loopback tacit-always tacit-dma ucie-vec-memcpy multihart-vec-amo multihart-vme-gemm clock-div phytest-loopback phytest-clocks phytest-two-chip
 
 .DEFAULT_GOAL := default
 
@@ -90,6 +90,16 @@ $(1).riscv: $(call saturn_main,$(1)) $(SATURN_BENCH)/$(1)/data.S $(wildcard $(SA
 		-o $$@ $(call saturn_main,$(1)) $(SATURN_BENCH)/$(1)/data.S $$(SATURN_COMMON) $$(SATURN_LDFLAGS)
 endef
 $(foreach b,$(SATURN_PROGRAMS),$(eval $(call saturn_template,$(b))))
+
+# multihart-vme-gemm.c carries a copy of a vme-fused-gemm-transpose-dbuf kernel
+# and uses saturn-vectors' VME instruction headers (vme.h, vme_gemm.h).
+VME_HEADERS = $(SATURN_BENCH)/common/vme.h $(SATURN_BENCH)/common/vme_gemm.h
+
+multihart-vme-gemm.o: multihart-vme-gemm.c $(VME_HEADERS)
+	$(GCC) $(CFLAGS) $(VEC_ARCHFLAGS) -I$(SATURN_BENCH)/common -c $< -o $@
+
+multihart-vme-gemm.riscv: multihart-vme-gemm.o exit.o
+	$(GCC) $(LDFLAGS) $(VEC_ARCHFLAGS) $^ -o $@
 
 %.dump: %.riscv
 	$(OBJDUMP) -D $< > $@

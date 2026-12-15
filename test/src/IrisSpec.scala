@@ -778,6 +778,24 @@ class IrisSpec extends AnyFunSpec {
       Utils.assertLogContains(simLog, "multihart-vec-amo: all checks passed")
     }
 
+    it("should run a VME GEMM on both Shuttle tiles") {
+      // multihart-vme-gemm.riscv: the fastest kernel of saturn-vectors'
+      // vme-fused-gemm-transpose-dbuf benchmark (vme_gemm_2x1_kbias_pk_u2),
+      // first on hart 0 alone, then split by rows over harts 0 and 1, each with
+      // its operands and its rows of C in its own TCM. Prints both cycle
+      // counts and the speedup, and checks every element of both results.
+      implicit val p = new IrisConfig(sim = true)
+      val workDir = Utils.buildRoot / "Iris_should_run_multihart_vme_gemm"
+
+      val simLog = Utils.simulateTopWithBinaries(
+        workDir,
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/multihart-vme-gemm.riscv"),
+        fast = true
+      )
+      Utils.assertLogContains(simLog, "multihart-vme-gemm: all checks passed")
+    }
+
     it("should keep running with the clock dividers programmed") {
       // clock-div.riscv steps the uncore and per-tile dividers through /2, /3
       // and /7, one at a time and mixed; each hart measures its clock against
