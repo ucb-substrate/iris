@@ -39,16 +39,15 @@ submodule moves (section 5).
 | Register | Offset | Link 0 | Link 1 | Safe before `ucieRst` = 0? |
 |---|---|---|---|---|
 | `UCIE_MAIN_CLK_SEL` | `0x10000` | `0x210000` | `0x230000` | yes |
-| `UCIE_PHY_TEST_CLK_BYPASS_EN` | `0x10038` | `0x210038` | `0x230038` | yes |
-| `UCIE_CLK_EN` / `UCIE_RX_CLK_EN` | `0x10048` / `0x10050` | `0x210048` / `0x210050` | `0x230048` / `0x230050` | yes |
-| `UCIE_CLK_CFG_BUSY` | `0x10088` | `0x210088` | `0x230088` | yes |
-| `UCIE_CLK_CFG_UNGATE_REQ` | `0x100A0` | `0x2100A0` | `0x2300A0` | yes |
-| `UCIE_PLL_LOCK_OBSERVED` | `0x100A8` | `0x2100A8` | `0x2300A8` | yes |
-| `UCIE_RST` (reset value 1) | `0x100B0` | `0x2100B0` | `0x2300B0` | yes |
-| `UCIE_PHY_TEST_CLK_EN` | `0x100D8` | `0x2100D8` | `0x2300D8` | yes |
+| `UCIE_PHY_TEST_CLK_BYPASS_EN` | `0x10030` | `0x210030` | `0x230030` | yes |
+| `UCIE_CLK_EN` / `UCIE_RX_CLK_EN` | `0x10040` / `0x10048` | `0x210040` / `0x210048` | `0x230040` / `0x230048` | yes |
+| `UCIE_CLK_CFG_BUSY` | `0x10080` | `0x210080` | `0x230080` | yes |
+| `UCIE_CLK_CFG_UNGATE_REQ` | `0x10098` | `0x210098` | `0x230098` | yes |
+| `UCIE_RST` (reset value 1) | `0x100A0` | `0x2100A0` | `0x2300A0` | yes |
+| `UCIE_PHY_TEST_CLK_EN` | `0x100C8` | `0x2100C8` | `0x2300C8` | yes |
 | `UCIE_TX_TEST_STATE` | `0x128` | `0x200128` | `0x220128` | **no**: needs `ucieRst` = 0 and a running PHY test clock |
 | `UCIE_RX_IDLE_WORDS_OBSERVED` | `0x3C8` | `0x2003C8` | `0x2203C8` | no |
-| `UCIE_TX_TEST_FIFO_UNDERFLOW` / `UCIE_RX_TEST_FIFO_OVERFLOW` | `0x3850` / `0x3858` | `0x203850` / `0x203858` | `0x223850` / `0x223858` | no |
+| `UCIE_TX_TEST_FIFO_UNDERFLOW` / `UCIE_RX_TEST_FIFO_OVERFLOW` | `0x34F8` / `0x3500` | `0x2034F8` / `0x203500` | `0x2234F8` / `0x223500` | no |
 
 Other Iris addresses that bring-up programs use (`software/router.h`): the
 chiplet-router table at `0x4000` (32 bytes per entry, 4 entries), and the chip ID register at
@@ -151,8 +150,9 @@ Each `c2c_uciek` has two parts:
   `rxTrack`, `rxClkP`, `rxClkN`, `sbTxClk`, `sbTxData`, `sbRxClk`, `sbRxData`, plus the four clock
   inputs of section 3.
 - `debug`: the observation outputs `mux0` and `mux1`, each watching any of sixteen clocks and data
-  taps through its own 16:1 mux (`UCIE_DEBUG_MUX_SEL`), and `txData`, the TX debug lane. Each is
-  off until software enables its driver.
+  taps through its own 16:1 mux (`UCIE_DEBUG_MUX_SEL`), and `txData`, the TX debug lane. The two
+  mux bumps' drivers have no enable, so each always drives what its mux picks. `txData` is off
+  until software turns on the lane's driver.
 
 Chisel flattens the names with underscores, for example `c2c_ucie0_phy_bypassClk`.
 
@@ -226,8 +226,8 @@ track and the forwarded clock have their own bumps.
   11. Hand the link to the UCIe controller (step 12): `setup_ucie_digital` on a link looped back
       onto itself; by hand between two chips, since `align_rx_words` can't measure across them.
 - **Lessons from Kodiak, the previous chip** (`phytest_bringup.md` steps 4-9). The generated
-  helpers already apply them: observation pad drivers off during link tests (`setup_ucie` leaves
-  them off; `enable_debug_drivers` turns them on for a scope), a distinct LFSR seed per lane
+  helpers already apply them: no clock on the observation bumps during link tests (`setup_ucie`
+  leaves both muxes on select 0 and the TX debug lane's driver off), a distinct LFSR seed per lane
   (`seed_lfsrs`), and `run_lfsr` waiting until the packet count stops climbing. Kodiak's RX
   hand-over and vref settings don't apply: Iris's RX front end is different.
 - **Physical design and lab checks this page can't settle:**
