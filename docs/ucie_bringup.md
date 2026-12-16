@@ -24,9 +24,10 @@ Both links are chiplet-router ports with 16 lanes (`src/Iris.scala`). Their
 | PhyTest and lane registers (`UcieTLRegs`, PHY test clock) | `0x200000`–`0x203BFF` | `0x220000`–`0x223BFF` |
 | Controller controls and UCIe spec registers (`UcieController`, TX sideband clock) | `0x203C00`–`0x20BFFF` | `0x223C00`–`0x22BFFF` |
 | Clock and reset registers (`UcieClkRegs`, chip clock) | `0x210000`–`0x210FFF` | `0x230000`–`0x230FFF` |
+| Raw overrides of the analog macro pins (`UcieAnalogRegs`, chip clock; ucie guide section 6.10) | `0x211000`–`0x211FFF` | `0x231000`–`0x231FFF` |
 | Module (`moduleId`) | `UcieTL` (0) | `UcieTL_1` (1) |
 
-Everything outside these windows is unmapped, including `0x20C000`–`0x20FFFF`, `0x211000`–`0x21FFFF`, `0x22C000`–`0x22FFFF` and `0x231000` up.
+Everything outside these windows is unmapped, including `0x20C000`–`0x20FFFF`, `0x212000`–`0x21FFFF`, `0x22C000`–`0x22FFFF` and `0x232000` up.
 Iris removed the error device from every bus, so an unmapped access
 gets no error response. **It hangs** (inference: nothing on the bus can answer it).
 
@@ -38,16 +39,15 @@ submodule moves (section 5).
 | Register | Offset | Link 0 | Link 1 | Safe before `ucieRst` = 0? |
 |---|---|---|---|---|
 | `UCIE_MAIN_CLK_SEL` | `0x10000` | `0x210000` | `0x230000` | yes |
-| `UCIE_PHY_TEST_CLK_BYPASS_EN` | `0x10038` | `0x210038` | `0x230038` | yes |
-| `UCIE_CLK_EN` / `UCIE_RX_CLK_EN` | `0x10048` / `0x10050` | `0x210048` / `0x210050` | `0x230048` / `0x230050` | yes |
-| `UCIE_CLK_CFG_BUSY` | `0x10088` | `0x210088` | `0x230088` | yes |
-| `UCIE_CLK_CFG_UNGATE_REQ` | `0x100A0` | `0x2100A0` | `0x2300A0` | yes |
-| `UCIE_PLL_LOCK_OBSERVED` | `0x100A8` | `0x2100A8` | `0x2300A8` | yes |
-| `UCIE_RST` (reset value 1) | `0x100B0` | `0x2100B0` | `0x2300B0` | yes |
-| `UCIE_PHY_TEST_CLK_EN` | `0x100D8` | `0x2100D8` | `0x2300D8` | yes |
+| `UCIE_PHY_TEST_CLK_BYPASS_EN` | `0x10030` | `0x210030` | `0x230030` | yes |
+| `UCIE_CLK_EN` / `UCIE_RX_CLK_EN` | `0x10040` / `0x10048` | `0x210040` / `0x210048` | `0x230040` / `0x230048` | yes |
+| `UCIE_CLK_CFG_BUSY` | `0x10080` | `0x210080` | `0x230080` | yes |
+| `UCIE_CLK_CFG_UNGATE_REQ` | `0x10098` | `0x210098` | `0x230098` | yes |
+| `UCIE_RST` (reset value 1) | `0x100A0` | `0x2100A0` | `0x2300A0` | yes |
+| `UCIE_PHY_TEST_CLK_EN` | `0x100C8` | `0x2100C8` | `0x2300C8` | yes |
 | `UCIE_TX_TEST_STATE` | `0x128` | `0x200128` | `0x220128` | **no**: needs `ucieRst` = 0 and a running PHY test clock |
 | `UCIE_RX_IDLE_WORDS_OBSERVED` | `0x3C8` | `0x2003C8` | `0x2203C8` | no |
-| `UCIE_TX_TEST_FIFO_UNDERFLOW` / `UCIE_RX_TEST_FIFO_OVERFLOW` | `0x3850` / `0x3858` | `0x203850` / `0x203858` | `0x223850` / `0x223858` | no |
+| `UCIE_TX_TEST_FIFO_UNDERFLOW` / `UCIE_RX_TEST_FIFO_OVERFLOW` | `0x34F8` / `0x3500` | `0x2034F8` / `0x203500` | `0x2234F8` / `0x223500` | no |
 
 Other Iris addresses that bring-up programs use (`software/router.h`): the
 chiplet-router table at `0x4000` (32 bytes per entry, 4 entries), and the chip ID register at
