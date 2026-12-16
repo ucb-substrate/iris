@@ -141,6 +141,10 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
       memTrafficMonitor: Boolean = false,
       clockTapMonitor: Boolean = false,
       xprop: Boolean = false,
+      // Extra simulation-only sources, file name -> contents.
+      extraSources: Map[String, String] = Map.empty,
+      digitalFreqMHz: Int = 500,
+      ucieBypassFreqMHz: Double = 8000,
       timeoutUs: Long = 1000000
   )(implicit p: Parameters): Path = {
     binaryPaths.zipWithIndex.foreach { case (path, i) =>
@@ -168,6 +172,8 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
         serialTLFreqMHz,
         memTrafficMonitor,
         clockTapMonitor,
+        digitalFreqMHz,
+        ucieBypassFreqMHz,
         timeoutUs
       ),
       args = Array(
@@ -177,6 +183,9 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
     )
     freechips.rocketchip.util.ElaborationArtefacts.files.foreach { case (extension, contents) =>
       os.write.over(artifactsDir / s"Iris.${extension}", contents ())
+    }
+    extraSources.foreach { case (name, contents) =>
+      os.write.over(sourceDir / name, contents)
     }
     val sourceFiles = getSourceFiles(sourceDir)
 

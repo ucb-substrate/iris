@@ -29,6 +29,7 @@ import java.nio.file.Paths
 import os.RelPath
 import os.Path
 import chisel3.experimental.dataview._
+import edu.berkeley.cs.uciedigital.tilelink.{UcieAXI4Protocol, UcieDmaProtocol, UcieProtocolFactory, UcieTLProtocol}
 
 class ClockSourceIO extends Bundle {
   val power = Input(Bool())
@@ -141,13 +142,15 @@ class SimTop(
     serialTLFreqMHz: Option[Double] = None,
     memTrafficMonitor: Boolean = false, // experiments only, see IrisExperiments.scala
     clockTapMonitor: Boolean = false,
+    digitalFreqMHz: Int = 500,
+    ucieBypassFreqMHz: Double = 8000,
     timeoutUs: Long = 1000000
 )(implicit
     p: Parameters
 ) extends RawModule {
   val driver = Module(new TestDriver(timeoutUs))
   val harness = Module(
-    new TestHarness(nChips, binaryPaths, plusArgs, fast, serialTLFreqMHz, clockTapMonitor)
+    new TestHarness(nChips, binaryPaths, plusArgs, fast, serialTLFreqMHz, clockTapMonitor, digitalFreqMHz, ucieBypassFreqMHz)
   )
   if (memTrafficMonitor) Module(new MemTrafficMonitor)
   harness.io.reset := driver.reset
@@ -222,7 +225,10 @@ class TestHarness(
     plusArgs: Seq[Seq[String]] = Seq.empty,
     fast: Boolean = false,
     serialTLFreqMHz: Option[Double] = None,
-    clockTapMonitor: Boolean = false
+    clockTapMonitor: Boolean = false,
+    digitalFreqMHz: Int = 500,
+    // The mainband bypass clock: half the lane rate (8 GHz for 16 GT/s).
+    ucieBypassFreqMHz: Double = 8000
 )(implicit
     p: Parameters
 ) extends RawModule {
@@ -252,9 +258,8 @@ class TestHarness(
     source.io.clk
   }
 
-  val digitalFreqMHz = 500
   val digitalClock = freeRunningClock(digitalFreqMHz)
-  val ucieBypassClock = freeRunningClock(8000)
+  val ucieBypassClock = freeRunningClock(ucieBypassFreqMHz)
   val ucieDigitalBypassClock = freeRunningClock(500) // previously was 800
   val ucieSidebandBypassClock = freeRunningClock(800)
   // The clocking tile's PLL reference, as in the UCIe repo's own harness.
@@ -380,6 +385,18 @@ class TestHarness(
     io.success := chipSuccesses.reduce(_ && _)
   }
 }
+
+// Builds every UCIe port with these protocols
+class WithUcieProtocols(protocols: Seq[UcieProtocolFactory])
+    extends Config((site, here, up) => {
+      case ChipletRoutingKey =>
+        up(ChipletRoutingKey).map(r =>
+          r.copy(ports = r.ports.map {
+            case port: UcieComplexPort => port.copy(ucie = port.ucie.copy(protocols = protocols))
+            case port => port
+          })
+        )
+    })
 
 class IrisSpec extends AnyFunSpec {
   describe("Iris") {
@@ -584,6 +601,24 @@ class IrisSpec extends AnyFunSpec {
         fast = true,
         timeoutUs = 400
       )
+    }
+
+    it("should read and write an AXI4-mode chip from a DMA-mode chip") {
+      implicit val p = new WithUcieProtocols(
+        Seq(UcieTLProtocol, UcieAXI4Protocol, UcieDmaProtocol(rxBufferDepth = 64))
+      ) ++ new IrisConfig(sim = true)
+      val chipidReg = p(ChipletRoutingKey).get.routerParams.tableAddress + p(ChipletRoutingKey).get.routerParams.tableEntries * 32
+      val plusArgs = Seq(1, 2).map(id => Seq(f"+init_write=0x${chipidReg}%08x:0x${id}%08x"))
+
+      val simLog = Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_should_read_and_write_an_AXI4_chip_from_a_DMA_chip",
+        nChips = 2,
+        binaryPaths = Seq(Utils.root / "software/ucie-dma-axi.riscv"),
+        plusArgs = plusArgs,
+        fast = true,
+        debug = true
+      )
+      Utils.assertLogContains(simLog, "Chip 1: passed", "Chip 2: passed")
     }
 
     it("should run ucie digital loopback test") {
