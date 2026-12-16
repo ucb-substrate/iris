@@ -24,9 +24,10 @@ Both links are chiplet-router ports with 16 lanes (`src/Iris.scala`). Their
 | PhyTest and lane registers (`UcieTLRegs`, PHY test clock) | `0x200000`–`0x203BFF` | `0x220000`–`0x223BFF` |
 | Controller controls and UCIe spec registers (`UcieController`, TX sideband clock) | `0x203C00`–`0x20BFFF` | `0x223C00`–`0x22BFFF` |
 | Clock and reset registers (`UcieClkRegs`, chip clock) | `0x210000`–`0x210FFF` | `0x230000`–`0x230FFF` |
+| Raw overrides of the analog macro pins (`UcieAnalogRegs`, chip clock; ucie guide section 6.10) | `0x211000`–`0x211FFF` | `0x231000`–`0x231FFF` |
 | Module (`moduleId`) | `UcieTL` (0) | `UcieTL_1` (1) |
 
-Everything outside these windows is unmapped, including `0x20C000`–`0x20FFFF`, `0x211000`–`0x21FFFF`, `0x22C000`–`0x22FFFF` and `0x231000` up.
+Everything outside these windows is unmapped, including `0x20C000`–`0x20FFFF`, `0x212000`–`0x21FFFF`, `0x22C000`–`0x22FFFF` and `0x232000` up.
 Iris removed the error device from every bus, so an unmapped access
 gets no error response. **It hangs** (inference: nothing on the bus can answer it).
 
