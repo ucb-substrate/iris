@@ -15,13 +15,13 @@
 #include "ucie.h"
 
 #define UCIE0_REG_BASE 0x200000UL
-#define UCIE1_REG_BASE 0x208000UL
+#define UCIE1_REG_BASE 0x220000UL
 
 // Not in ucie.h, whose links carry TL only
-#define UCIE_PROTOCOL_SEL 0x11000UL
+#define UCIE_PROTOCOL_SEL 0x12000UL
 #define PROTOCOL_AXI4 1
 #define PROTOCOL_DMA 2
-#define UCIE_DMA_REGS (0x12000UL + PROTOCOL_DMA * 0x1000UL)
+#define UCIE_DMA_REGS (0x13000UL + PROTOCOL_DMA * 0x1000UL)
 
 // UcieDma.regNames order
 enum {
