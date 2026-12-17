@@ -183,7 +183,7 @@ class IrisTop(implicit p: Parameters) extends LazyModule with BindingScope {
     clock_tap := system.clockTapIO.get.getWrappedValue
 
     val serial_tl = IO(
-      new DecoupledExternalSyncPhitIO(p(SerialTLKey)(0).phyParams.phitWidth)
+      new CreditedSourceSyncPhitIO(p(SerialTLKey)(0).phyParams.phitWidth)
     )
     serial_tl <> system.serial_tls(0)
     val uart = IO(chiselTypeOf(system.uart(0)))
@@ -364,11 +364,12 @@ class WithIrisUncore(sim: Boolean = false, busMHz: Double = 500.0)
                 val (phitWidth, flitWidth) = if (sim) {
                   (32, 32)
                 } else {
-                  (16, 16)
+                  (16, 96)
                 }
-                testchipip.serdes.DecoupledExternalSyncSerialPhyParams(
+                testchipip.serdes.CreditedSourceSyncSerialPhyParams(
                   phitWidth = phitWidth,
-                  flitWidth = flitWidth
+                  flitWidth = flitWidth,
+                  genClock = false
                 )
               }
             )
@@ -625,6 +626,12 @@ class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500
             // own bump; link 0 is built without one (`hasTxDebugLane`). Both
             // keep its registers' slots, so they still share one register
             // layout. See docs/ucie-debug-bumps.md in the chip repo.
+            //
+            // The PSIJ tracker drives RX data lane 4 of link 0, whose tile
+            // sits beside the RX clock lane with room under it for the
+            // tracker. The PSIJ trainer PLL is in link 1, where it can clock
+            // the TX data debug lane. Each link keeps the other's registers,
+            // which read 0.
             UcieComplexPort(edu.berkeley.cs.uciedigital.tilelink.UcieTLParams(
               address = 0x200000,
               managerWhere = SBUS,
@@ -633,7 +640,8 @@ class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500
               includeDefaultModels = true,
               sim = sim,
               managerBuffer = BufferParams.default,
-              hasTxDebugLane = false
+              hasTxDebugLane = false,
+              psijTrackerLane = Some(4)
             )),
             UcieComplexPort(edu.berkeley.cs.uciedigital.tilelink.UcieTLParams(
               address = 0x220000,
@@ -643,7 +651,8 @@ class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500
               includeDefaultModels = true,
               sim = sim,
               moduleId = 1,
-              managerBuffer = BufferParams.default
+              managerBuffer = BufferParams.default,
+              hasPsijPll = true
             ))
         ))) ++
         new WithIrisUncore(sim, busMHz)
@@ -707,7 +716,7 @@ class IrisDryRunTop(implicit p: Parameters) extends LazyModule with BindingScope
     system.module.interrupts := DontCare
 
     val serial_tl = IO(
-      new DecoupledExternalSyncPhitIO(p(SerialTLKey)(0).phyParams.phitWidth)
+      new CreditedSourceSyncPhitIO(p(SerialTLKey)(0).phyParams.phitWidth)
     )
     serial_tl <> system.serial_tls(0)
     val uart = IO(chiselTypeOf(system.uart(0)))
