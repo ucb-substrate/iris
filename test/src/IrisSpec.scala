@@ -200,8 +200,8 @@ class TestDriver(timeoutUs: Long)
       | input success,
       | output reg reset
       |);
-      | // Its own unit: a `timescale earlier in the file list (the UCIe
-      | // macro models' 1ps) would otherwise make the reset 10 ps.
+      | // Own time unit: the UCIe behavioral clock models set `timescale 1ps,
+      | // which otherwise carries over and turns the 10 ns reset into 10 ps.
       | timeunit 1ns/1ps;
       |`ifdef DEBUG
       | reg [2047:0] fsdbfile = 0;
@@ -507,14 +507,20 @@ class IrisSpec extends AnyFunSpec {
       )
     }
 
-    it("should run mmt4d pytorch kernel test") {
+    // XNNPACK's int8 VME GEMM microkernels (qs8_qc8w gemm/igemm and qd8_f32_qc8w
+    // gemm 16x4v__vme, as ExecuTorch runs them) against a scalar reference:
+    // tile pairs, the strided activation packer and the pipelined
+    // requantization epilogues on the Shuttle tile's OPU. Built by
+    // `make conformance-smoke-vme.riscv` in zephyr-chipyard-sw/tests/xnn-vme-ukernel.
+    it("should run XNNPACK qs8 and qd8 VME kernels") {
       implicit val p = new IrisConfig(sim = true)
-      val workDir = Utils.buildRoot / "Iris_should_run_mmt4d_pytorch"
+      val workDir = Utils.buildRoot / "Iris_should_run_xnnpack_vme_kernels"
 
       Utils.simulateTopWithBinaries(
         workDir,
         nChips = 1,
-        binaryPaths = Seq(os.Path("/scratch/milesrusch/iree/kernels/test_mmt4d_pytorch.riscv")),
+        binaryPaths = Seq(os.Path(
+          "/scratch/milesrusch/chipyard/zephyr-chipyard-sw/tests/xnn-vme-ukernel/conformance-smoke-vme.riscv")),
         fast = true
       )
     }
