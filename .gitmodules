@@ -3,7 +3,7 @@
 	url = git@github.com:ucb-bar/shuttle.git
 [submodule "saturn-vectors"]
 	path = saturn-vectors
-	url = git@github.com:miles-rusch-berkeley/saturn-vectors.git
+	url = git@github.com:ucb-bar/saturn-vectors.git
 [submodule "rocket-chip"]
 	path = rocket-chip
 	url = git@github.com:ucb-bar/rocket-chip.git
