@@ -30,7 +30,7 @@ import freechips.rocketchip.prci._
 import freechips.rocketchip.devices.debug._
 import freechips.rocketchip.devices.tilelink.BootROMLocated
 import freechips.rocketchip.tilelink.{TLBuffer, TLFragmenter, TLWidthWidget}
-import edu.berkeley.cs.uciedigital.tilelink.UcieChipletLink
+import edu.berkeley.cs.uciedigital.tilelink.{UcieChipletLink, UcieDmaProtocol, UcieTLProtocol}
 import freechips.rocketchip.util._
 import sifive.blocks.inclusivecache.{InclusiveCachePortParameters}
 
@@ -632,6 +632,11 @@ class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500
             // tracker. The PSIJ trainer PLL is in link 1, where it can clock
             // the TX data debug lane. Each link keeps the other's registers,
             // which read 0.
+            //
+            // Both links carry TL and the raw-packet DMA mode; `protocolSel`
+            // picks one at run time, TL out of reset. DMA mode has no credits,
+            // so its RX buffer is 64 deep: at 8 it drops part of an 8-beat
+            // AXI4 read burst.
             UcieComplexPort(edu.berkeley.cs.uciedigital.tilelink.UcieTLParams(
               address = 0x200000,
               managerWhere = SBUS,
@@ -641,7 +646,8 @@ class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500
               sim = sim,
               managerBuffer = BufferParams.default,
               hasTxDebugLane = false,
-              psijTrackerLane = Some(4)
+              psijTrackerLane = Some(4),
+              protocols = Seq(UcieTLProtocol, UcieDmaProtocol(rxBufferDepth = 64))
             )),
             UcieComplexPort(edu.berkeley.cs.uciedigital.tilelink.UcieTLParams(
               address = 0x220000,
@@ -652,7 +658,8 @@ class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500
               sim = sim,
               moduleId = 1,
               managerBuffer = BufferParams.default,
-              hasPsijPll = true
+              hasPsijPll = true,
+              protocols = Seq(UcieTLProtocol, UcieDmaProtocol(rxBufferDepth = 64))
             ))
         ))) ++
         new WithIrisUncore(sim, busMHz)
