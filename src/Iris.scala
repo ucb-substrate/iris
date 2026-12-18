@@ -191,8 +191,8 @@ class IrisTop(implicit p: Parameters) extends LazyModule with BindingScope {
 
     // Connect D2D UCIe
     val uciePorts = UciePort.all(p)
-    val c2c_ucie0 = IO(new edu.berkeley.cs.uciedigital.tilelink.UcieBumpsIO(uciePorts(0).numLanes, uciePorts(0).hasTxDebugLane))
-    val c2c_ucie1 = IO(new edu.berkeley.cs.uciedigital.tilelink.UcieBumpsIO(uciePorts(1).numLanes, uciePorts(1).hasTxDebugLane))
+    val c2c_ucie0 = IO(new edu.berkeley.cs.uciedigital.tilelink.UcieBumpsIO(uciePorts(0).numLanes, uciePorts(0).hasTxDebugLane, uciePorts(0).hasZqCal))
+    val c2c_ucie1 = IO(new edu.berkeley.cs.uciedigital.tilelink.UcieBumpsIO(uciePorts(1).numLanes, uciePorts(1).hasTxDebugLane, uciePorts(1).hasZqCal))
     c2c_ucie0 <> system.d2d_port_ios.get(0)
     c2c_ucie1 <> system.d2d_port_ios.get(1)
   }
@@ -602,16 +602,26 @@ class IrisConfig(sim: Boolean = false)
             // each half alone, inside the 0.2 ns I/O budget its SDC gives the
             // outside. A cycle of latency each way.
             //
-            // The chip has one off-chip TX data debug lane, in link 1, on its
-            // own bump; link 0 is built without one (`hasTxDebugLane`). Both
-            // keep its registers' slots, so they still share one register
-            // layout. See docs/ucie-debug-bumps.md in the chip repo.
+            // Neither link has a TX data debug lane (`hasTxDebugLane`): the
+            // lane's TX tile is a die-to-die driver, not made to drive a bump
+            // off the package. Both keep its registers' slots, which read 0,
+            // so they still share one register layout.
+            // TODO: decide what to do with the bump link 1's lane had,
+            // `c2c_ucie1_debug_txData` at (31, 16), which is left as a
+            // floating pad.
             //
             // The PSIJ tracker drives RX data lane 4 of link 0, whose tile
             // sits beside the RX clock lane with room under it for the
-            // tracker. The PSIJ trainer PLL is in link 1, where it can clock
-            // the TX data debug lane. Each link keeps the other's registers,
-            // which read 0.
+            // tracker. The PSIJ trainer PLL is in link 1. It was there to
+            // clock the TX data debug lane; with no lane, it is observed only
+            // through its divide-by-16 on the debug muxes, and
+            // `txDebugClkFromPsijPll` switches nothing. Each link keeps the
+            // other's registers, which read 0.
+            //
+            // The ZQ calibration macro and its controller are in link 0, with
+            // the chip's one ZQ bump (`c2c_ucie0_zq_cal_50ohm`) for the
+            // external 50 ohm resistor. Software copies its codes into both
+            // links' lanes; link 1 keeps its registers, which read 0.
             UcieComplexPort(edu.berkeley.cs.uciedigital.tilelink.UcieTLParams(
               address = 0x200000,
               managerWhere = SBUS,
@@ -621,7 +631,8 @@ class IrisConfig(sim: Boolean = false)
               sim = sim,
               managerBuffer = BufferParams.default,
               hasTxDebugLane = false,
-              psijTrackerLane = Some(4)
+              psijTrackerLane = Some(4),
+              hasZqCal = true
             )),
             UcieComplexPort(edu.berkeley.cs.uciedigital.tilelink.UcieTLParams(
               address = 0x220000,
@@ -632,6 +643,7 @@ class IrisConfig(sim: Boolean = false)
               sim = sim,
               moduleId = 1,
               managerBuffer = BufferParams.default,
+              hasTxDebugLane = false,
               hasPsijPll = true
             ))
         ))) ++
