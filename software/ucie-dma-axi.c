@@ -18,19 +18,7 @@
 #define UCIE0_REG_BASE 0x200000UL
 #define UCIE1_REG_BASE 0x220000UL
 
-// Not in ucie.h, whose links carry TL only
-#define UCIE_PROTOCOL_SEL 0x12000UL
 #define PROTOCOL_DMA 1
-#define UCIE_DMA_REGS (0x13000UL + PROTOCOL_DMA * 0x1000UL)
-
-// UcieDma.regNames order
-enum {
-  DMA_RX_BASE, DMA_RX_SIZE, DMA_RX_BYTES_PER_PACKET, DMA_RX_STRIDE, DMA_RX_RING,
-  DMA_RX_ENABLE, DMA_RX_MATCH_MASK, DMA_RX_MATCH_PATTERN, DMA_RX_COUNT,
-  DMA_RX_DROPPED, DMA_RX_DONE, DMA_RX_OVERFLOW, DMA_RX_BUS_ERROR, DMA_TX_BASE,
-  DMA_TX_COUNT, DMA_TX_GAP, DMA_TX_VALID_PATTERN, DMA_TX_GO, DMA_TX_BUSY,
-  DMA_TX_SENT, DMA_TX_BUS_ERROR
-};
 
 #define TAG_AW 0
 #define TAG_W 1
@@ -134,31 +122,31 @@ static response_t decode(const packet_t *p) {
 
 // --------------------------------------------------------------------- DMA
 
-static uint64_t dma_read(int reg) { return reg_read64(UCIE0_REG_BASE + UCIE_DMA_REGS + reg * 8); }
-static void dma_write(int reg, uint64_t v) { reg_write64(UCIE0_REG_BASE + UCIE_DMA_REGS + reg * 8, v); }
+static uint64_t dma_read(uint64_t reg) { return reg_read64(UCIE0_REG_BASE + reg); }
+static void dma_write(uint64_t reg, uint64_t v) { reg_write64(UCIE0_REG_BASE + reg, v); }
 
 static void arm_rx(int tag) {
-  dma_write(DMA_RX_ENABLE, 0);
-  dma_write(DMA_RX_BASE, (uint64_t)rx_buf);
-  dma_write(DMA_RX_SIZE, sizeof(rx_buf));
-  dma_write(DMA_RX_BYTES_PER_PACKET, PACKET_BYTES);
-  dma_write(DMA_RX_STRIDE, PACKET_BYTES);
-  dma_write(DMA_RX_MATCH_MASK, 0x7);
-  dma_write(DMA_RX_MATCH_PATTERN, tag);
-  dma_write(DMA_RX_ENABLE, 1);
+  dma_write(UCIE_DMA_RX_ENABLE, 0);
+  dma_write(UCIE_DMA_RX_BASE, (uint64_t)rx_buf);
+  dma_write(UCIE_DMA_RX_SIZE, sizeof(rx_buf));
+  dma_write(UCIE_DMA_RX_BYTES_PER_PACKET, PACKET_BYTES);
+  dma_write(UCIE_DMA_RX_STRIDE, PACKET_BYTES);
+  dma_write(UCIE_DMA_RX_MATCH_MASK, 0x7);
+  dma_write(UCIE_DMA_RX_MATCH_PATTERN, tag);
+  dma_write(UCIE_DMA_RX_ENABLE, 1);
 }
 
 static void send(int n) {
   __sync_synchronize();
-  dma_write(DMA_TX_BASE, (uint64_t)tx_buf);
-  dma_write(DMA_TX_COUNT, n);
-  dma_write(DMA_TX_GAP, 0);
-  dma_write(DMA_TX_GO, 1);
+  dma_write(UCIE_DMA_TX_BASE, (uint64_t)tx_buf);
+  dma_write(UCIE_DMA_TX_COUNT, n);
+  dma_write(UCIE_DMA_TX_GAP, 0);
+  dma_write(UCIE_DMA_TX_GO, 1);
 }
 
 // Cycles until n records are in, or 0 on a timeout
 static uint64_t wait_rx(uint64_t start, uint64_t n, uint64_t timeout) {
-  while (dma_read(DMA_RX_COUNT) < n) {
+  while (dma_read(UCIE_DMA_RX_COUNT) < n) {
     if (rdcycle() - start > timeout) return 0;
   }
   return rdcycle() - start;
@@ -167,7 +155,7 @@ static uint64_t wait_rx(uint64_t start, uint64_t n, uint64_t timeout) {
 static void wait_quiet(void) {
   uint64_t last = ~0ULL;
   for (int still = 0; still < 8;) {
-    uint64_t n = dma_read(DMA_RX_COUNT);
+    uint64_t n = dma_read(UCIE_DMA_RX_COUNT);
     still = n == last ? still + 1 : 0;
     last = n;
     for (volatile int i = 0; i < 200; i++);
@@ -176,8 +164,8 @@ static void wait_quiet(void) {
 
 static void fail(const char *msg) {
   printf("Chip 1: FAIL: %s (rxCount %lu, dropped %lu, txSent %lu, rxBusError %lu, txBusError %lu)\n",
-         msg, dma_read(DMA_RX_COUNT), dma_read(DMA_RX_DROPPED), dma_read(DMA_TX_SENT),
-         dma_read(DMA_RX_BUS_ERROR), dma_read(DMA_TX_BUS_ERROR));
+         msg, dma_read(UCIE_DMA_RX_COUNT), dma_read(UCIE_DMA_RX_DROPPED), dma_read(UCIE_DMA_TX_SENT),
+         dma_read(UCIE_DMA_RX_BUS_ERROR), dma_read(UCIE_DMA_TX_BUS_ERROR));
   exit(1);
 }
 
@@ -212,7 +200,7 @@ static void read_run(int beats) {
   uint64_t start = rdcycle();
   send(n);
   uint64_t cycles = wait_rx(start, TOTAL_BYTES / BEAT_BYTES, TIMEOUT_CYCLES);
-  uint64_t dropped = dma_read(DMA_RX_DROPPED);
+  uint64_t dropped = dma_read(UCIE_DMA_RX_DROPPED);
   if (!cycles) fail("read run timed out");
   if (dropped) fail("read run dropped R frames");
 
@@ -260,7 +248,7 @@ static void write_run(int beats, uint64_t run_id) {
   send(n);
   uint64_t cycles = wait_rx(start, bursts, TIMEOUT_CYCLES);
   if (!cycles) fail("write run timed out");
-  if (dma_read(DMA_RX_DROPPED)) fail("write run dropped B frames");
+  if (dma_read(UCIE_DMA_RX_DROPPED)) fail("write run dropped B frames");
   for (int k = 0; k < bursts; k++) {
     response_t r = decode(&rx_buf[k]);
     if (!r.valid || r.tag != TAG_B || r.resp != 0 || r.id >= bursts) fail("bad B frame");
