@@ -331,6 +331,7 @@
 #define UCIE_RX_CLK_DETECT_STATUS 0x101c0ULL
 #define UCIE_CLK_PHASE_FROM_TABLE 0x101c8ULL
 #define UCIE_REPAIR_CLK_PHASE 0x101d0ULL
+#define UCIE_RX_TERM_FROM_RATE_TABLE 0x101d8ULL
 #define UCIE_RATE_CFG 0x10200ULL
 #define UCIE_RATE_CFG_WIDTH 0x8ULL
 #define UCIE_PSIJ_TRACKER_RST 0x10300ULL
@@ -371,6 +372,21 @@
 #define UCIE_PSIJ_PLL_A 0x10418ULL
 #define UCIE_PSIJ_PLL_B 0x10420ULL
 #define UCIE_PSIJ_PLL_MON 0x10428ULL
+#define UCIE_ZQ_CAL_START 0x10500ULL
+#define UCIE_ZQ_CAL_DONE 0x10508ULL
+#define UCIE_ZQ_CAL_SAT 0x10510ULL
+#define UCIE_ZQ_CAL_RES_ON_CODE 0x10518ULL
+#define UCIE_ZQ_CAL_ENP_CODE 0x10520ULL
+#define UCIE_ZQ_CAL_ENN_CODE 0x10528ULL
+#define UCIE_ZQ_CAL_STEP_EN 0x10530ULL
+#define UCIE_ZQ_MANUAL_EN 0x10538ULL
+#define UCIE_ZQ_MANUAL_CLK 0x10540ULL
+#define UCIE_ZQ_MANUAL_SWAP 0x10548ULL
+#define UCIE_ZQ_MANUAL_RES_ON_PAD 0x10550ULL
+#define UCIE_ZQ_MANUAL_RES_ON_INT 0x10558ULL
+#define UCIE_ZQ_MANUAL_ENP 0x10560ULL
+#define UCIE_ZQ_MANUAL_ENN 0x10568ULL
+#define UCIE_ZQ_CMP_OUT 0x10570ULL
 #define UCIE_TX_DCC_RAW_SEL 0x11000ULL
 #define UCIE_RX_DCC_RAW_SEL 0x11008ULL
 #define UCIE_CLK_TILE_RAW_SEL 0x11010ULL
@@ -459,6 +475,8 @@
 #define UCIE_TX_CTL_ENN_LSB 0x28ULL
 #define UCIE_TX_CTL_ENP_EQ_LSB 0x24ULL
 #define UCIE_TX_CTL_ENN_EQ_LSB 0x20ULL
+#define UCIE_TX_CTL_ENP_MASK 0x3fe000000000000ULL
+#define UCIE_TX_CTL_ENN_MASK 0x1ff0000000000ULL
 #define UCIE_TRAIN_LFSR_SEED 0x8123456789abcdefULL
 #define UCIE_LFSR_SEED_LANE_STEP 0x1111ULL
 #define UCIE_TRAIN_DATA_LANES 0x10ULL
@@ -480,6 +498,8 @@
 #define UCIE_RATE_CFG_CLK_GATE_EDGE_SEL_LSB 0x6ULL
 #define UCIE_RATE_CFG_DELAY_TAPS_LSB 0x7ULL
 #define UCIE_RATE_CFG_TX_CLK_PHASE_LSB 0xeULL
+#define UCIE_RATE_CFG_RX_TERM_CODE_LSB 0x11ULL
+#define UCIE_RATE_CFG_RX_TERM_CODE_MASK 0x7e0000ULL
 #define UCIE_REPAIR_CLK_PHASE_DELAY_TAPS_LSB 0x1ULL
 #define UCIE_REPAIR_CLK_PHASE_TX_CLK_PHASE_LSB 0x8ULL
 #define UCIE_REPAIR_CLK_PHASE_EN_LSB 0xbULL
@@ -530,6 +550,13 @@
 #define UCIE_DCC_STATUS_CALIBRATING_LSB 0x9ULL
 #define UCIE_DCC_STATUS_TRACKING_LSB 0x8ULL
 #define UCIE_DCC_STATUS_CODE_LSB 0x0ULL
+#define UCIE_ZQ_STEP_TERM 0x0ULL
+#define UCIE_ZQ_STEP_PULL_UP 0x1ULL
+#define UCIE_ZQ_STEP_PULL_DOWN 0x2ULL
+#define UCIE_ZQ_TERM_MAX_CODE 0x3fULL
+#define UCIE_ZQ_SEGMENTS 0x9ULL
+#define UCIE_ZQ_SETTLE_READS 0x64ULL
+#define UCIE_ZQ_SYNC_READS 0x4ULL
 #define UCIE_DEBUG_MUX_SB_TX_CLK_D0 0x0ULL
 #define UCIE_DEBUG_MUX_SB_TX_CLK_D1 0x1ULL
 #define UCIE_DEBUG_MUX_SB_TX_DATA_D0 0x2ULL
@@ -2017,6 +2044,174 @@ static inline void setup_ucie_digital_sw_trained(uintptr_t base, uint64_t rate) 
       printf("setup_ucie_digital: link training never brought the link up\n");
     }
   }
+}
+
+static inline void zq_wait(uintptr_t base, uint64_t reads) {
+  uint64_t i;
+  uint64_t r;
+  uint64_t v;
+  i = 0x0ULL;
+  v = 0x0ULL;
+  while (i < reads) {
+    r = reg_read64(base + UCIE_ZQ_CMP_OUT);
+    v = v | r;
+    i = i + 0x1ULL;
+  }
+}
+static inline void zq_calibrate(uintptr_t base, uint64_t *done, uint64_t *sat, uint64_t *res_on, uint64_t *enp, uint64_t *enn) {
+  uint64_t d;
+  uint64_t v;
+  reg_write64(base + UCIE_ZQ_MANUAL_EN, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_CAL_START, 0x0ULL);
+  zq_wait(base, UCIE_ZQ_SYNC_READS);
+  reg_write64(base + UCIE_ZQ_CAL_START, 0x1ULL);
+  zq_wait(base, UCIE_ZQ_SYNC_READS);
+  d = 0x0ULL;
+  for (int w = 0; w < 65536; w++) {
+    d = reg_read64(base + UCIE_ZQ_CAL_DONE);
+    if (d != 0x0ULL) {
+      break;
+    }
+  }
+  if (d == 0x0ULL) {
+    printf("zq_calibrate: the calibration never finished; is this the link with the ZQ calibration?\n");
+  }
+  *done = d;
+  v = reg_read64(base + UCIE_ZQ_CAL_SAT);
+  *sat = v;
+  v = reg_read64(base + UCIE_ZQ_CAL_RES_ON_CODE);
+  *res_on = v;
+  v = reg_read64(base + UCIE_ZQ_CAL_ENP_CODE);
+  *enp = v;
+  v = reg_read64(base + UCIE_ZQ_CAL_ENN_CODE);
+  *enn = v;
+  reg_write64(base + UCIE_ZQ_CAL_START, 0x0ULL);
+}
+static inline void zq_apply(uintptr_t base, uint64_t res_on, uint64_t enp, uint64_t enn) {
+  uint64_t v;
+  uint64_t mask;
+  uint64_t drive;
+  uint64_t term;
+  mask = UCIE_TX_CTL_ENP_MASK | UCIE_TX_CTL_ENN_MASK;
+  drive = ((enp << UCIE_TX_CTL_ENP_LSB) & UCIE_TX_CTL_ENP_MASK) | ((enn << UCIE_TX_CTL_ENN_LSB) & UCIE_TX_CTL_ENN_MASK);
+  term = (res_on << UCIE_RATE_CFG_RX_TERM_CODE_LSB) & UCIE_RATE_CFG_RX_TERM_CODE_MASK;
+  for (int i = 0; i < 21; i++) {
+    v = reg_read64(base + UCIE_TXCTL + i * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
+    if ((v & mask) != 0) {
+      reg_write64(base + UCIE_TXCTL + i * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS, (v & ~mask) | drive);
+    }
+  }
+  v = reg_read64(base + UCIE_DEBUG_TXCTL_TILE);
+  if ((v & mask) != 0) {
+    reg_write64(base + UCIE_DEBUG_TXCTL_TILE, (v & ~mask) | drive);
+  }
+  for (int i = 0; i < 21; i++) {
+    reg_write64(base + UCIE_RXCTL + i * UCIE_RXCTL_WIDTH + UCIE_RXCTL_RES_ON_OFS, res_on);
+  }
+  for (int i = 0; i < 8; i++) {
+    v = reg_read64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH);
+    reg_write64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH, (v & ~UCIE_RATE_CFG_RX_TERM_CODE_MASK) | term);
+  }
+}
+static inline void zq_manual_decide(uintptr_t base, uint64_t step, uint64_t code, uint64_t swap, uint64_t *up) {
+  uint64_t v;
+  uint64_t act;
+  if (step == 0x0ULL) {
+    reg_write64(base + UCIE_ZQ_MANUAL_RES_ON_PAD, code);
+  }
+  if (step == 0x1ULL) {
+    reg_write64(base + UCIE_ZQ_MANUAL_ENP, ((0x1ULL << code) - 0x1ULL));
+  }
+  if (step == 0x2ULL) {
+    reg_write64(base + UCIE_ZQ_MANUAL_ENN, ((0x1ULL << code) - 0x1ULL));
+  }
+  zq_wait(base, UCIE_ZQ_SETTLE_READS);
+  reg_write64(base + UCIE_ZQ_MANUAL_CLK, 0x1ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_CLK, 0x0ULL);
+  zq_wait(base, UCIE_ZQ_SYNC_READS);
+  v = reg_read64(base + UCIE_ZQ_CMP_OUT);
+  act = ((v >> step) & 0x1ULL) ^ swap;
+  *up = (step == 0x1ULL) ? (act ^ 0x1ULL) : act;
+}
+static inline void zq_manual_pass(uintptr_t base, uint64_t step, uint64_t start, uint64_t swap, uint64_t *code, uint64_t *sat) {
+  uint64_t c;
+  uint64_t up;
+  uint64_t prev_up;
+  uint64_t first;
+  uint64_t limit;
+  uint64_t s;
+  c = start;
+  first = 0x1ULL;
+  prev_up = 0x0ULL;
+  s = 0x0ULL;
+  limit = (step == 0x0ULL) ? UCIE_ZQ_TERM_MAX_CODE : UCIE_ZQ_SEGMENTS;
+  for (int d = 0; d < 65; d++) {
+    zq_manual_decide(base, step, c, swap, &up);
+    if (first == 0x0ULL && up != prev_up) {
+      c = c + up;
+      break;
+    }
+    if ((up != 0x0ULL && c == limit) || (up == 0x0ULL && c == 0x0ULL)) {
+      s = 0x1ULL;
+      break;
+    }
+    c = (up != 0x0ULL) ? c + 0x1ULL : c - 0x1ULL;
+    first = 0x0ULL;
+    prev_up = up;
+  }
+  *code = c;
+  *sat = s;
+}
+static inline void zq_calibrate_manual(uintptr_t base, uint64_t *sat, uint64_t *res_on, uint64_t *enp, uint64_t *enn) {
+  uint64_t a;
+  uint64_t sa;
+  uint64_t b;
+  uint64_t sb;
+  uint64_t s;
+  uint64_t term;
+  uint64_t pu;
+  uint64_t pd;
+  reg_write64(base + UCIE_ZQ_MANUAL_CLK, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_SWAP, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_RES_ON_PAD, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_RES_ON_INT, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_ENP, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_ENN, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_EN, 0x1ULL);
+  s = 0x0ULL;
+  zq_manual_pass(base, 0x0ULL, 0x0ULL, 0x0ULL, &a, &sa);
+  reg_write64(base + UCIE_ZQ_MANUAL_SWAP, 0x1ULL);
+  zq_manual_pass(base, 0x0ULL, a, 0x1ULL, &b, &sb);
+  reg_write64(base + UCIE_ZQ_MANUAL_SWAP, 0x0ULL);
+  term = (a + b + 0x1ULL) >> 0x1ULL;
+  s = s | ((sa | sb) << 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_RES_ON_PAD, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_RES_ON_INT, term);
+  zq_manual_pass(base, 0x1ULL, 0x0ULL, 0x0ULL, &a, &sa);
+  reg_write64(base + UCIE_ZQ_MANUAL_SWAP, 0x1ULL);
+  zq_manual_pass(base, 0x1ULL, a, 0x1ULL, &b, &sb);
+  reg_write64(base + UCIE_ZQ_MANUAL_SWAP, 0x0ULL);
+  pu = (a + b + 0x1ULL) >> 0x1ULL;
+  s = s | ((sa | sb) << 0x1ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_RES_ON_INT, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_ENP, 0x0ULL);
+  zq_manual_pass(base, 0x2ULL, 0x0ULL, 0x0ULL, &a, &sa);
+  reg_write64(base + UCIE_ZQ_MANUAL_SWAP, 0x1ULL);
+  zq_manual_pass(base, 0x2ULL, a, 0x1ULL, &b, &sb);
+  reg_write64(base + UCIE_ZQ_MANUAL_SWAP, 0x0ULL);
+  pd = (a + b + 0x1ULL) >> 0x1ULL;
+  s = s | ((sa | sb) << 0x2ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_CLK, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_SWAP, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_RES_ON_PAD, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_RES_ON_INT, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_ENP, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_ENN, 0x0ULL);
+  reg_write64(base + UCIE_ZQ_MANUAL_EN, 0x0ULL);
+  *sat = s;
+  *res_on = term;
+  *enp = (0x1ULL << pu) - 0x1ULL;
+  *enn = (0x1ULL << pd) - 0x1ULL;
 }
 
 #endif
