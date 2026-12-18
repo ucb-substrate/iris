@@ -53,7 +53,11 @@ class ClockSourceAtFreqMHz(val freqMHz: Double)
       |    input power,
       |    input gate,
       |    output clk);
-      |  timeunit 1ns/1ps;
+      |  // 1 fs precision: at 1 ps the 8 GHz bypass clock's 62.5 ps half
+      |  // period rounds to 63 ps, a 7.94 GHz clock. The UCIe link's centred
+      |  // forwarded clock delay is sized for 8 GHz, and at 7.94 GHz each
+      |  // MBINIT burst loses its first two UI and REPAIRMB fails.
+      |  timeunit 1ns/1fs;
       |  reg clk_i = 1'b0;
       |  always #(PERIOD/2.0) clk_i = ~clk_i & (power & ~gate);
       |  assign clk = clk_i;
@@ -101,6 +105,32 @@ class DebugBumpMonitor(name: String, hasTxData: Boolean)
   )
 }
 
+/** Prints each UCIe controller's LTSM state as it changes, with the time, for
+  * the two-chip harness (both chips, both links). Debug aid for bring-ups that
+  * run from the chips' own cores, whose prints carry no time.
+  */
+class LtsmMonitor extends chisel3.experimental.ExtModule {
+  setInline(
+    "LtsmMonitor.sv",
+    """module LtsmMonitor;
+      |`ifndef SYNTHESIS
+      |  timeunit 1ns/1ps;
+      |  `define LTSM_M(c, l) SimTop.harness.c.system.router_domain.d2d_ports.l.ucie.controller.ucieDigital_logicalPhy.ltsm.io_currentState
+      |  always @(`LTSM_M(chips_chiptop_lazy, d2d0_port))
+      |    $display("[%0.3f us] chip1.ucie0 LTSM -> 0x%0h", $realtime / 1000.0, `LTSM_M(chips_chiptop_lazy, d2d0_port));
+      |  always @(`LTSM_M(chips_chiptop_lazy, d2d1_port))
+      |    $display("[%0.3f us] chip1.ucie1 LTSM -> 0x%0h", $realtime / 1000.0, `LTSM_M(chips_chiptop_lazy, d2d1_port));
+      |  always @(`LTSM_M(chips_chiptop_lazy_1, d2d0_port))
+      |    $display("[%0.3f us] chip2.ucie0 LTSM -> 0x%0h", $realtime / 1000.0, `LTSM_M(chips_chiptop_lazy_1, d2d0_port));
+      |  always @(`LTSM_M(chips_chiptop_lazy_1, d2d1_port))
+      |    $display("[%0.3f us] chip2.ucie1 LTSM -> 0x%0h", $realtime / 1000.0, `LTSM_M(chips_chiptop_lazy_1, d2d1_port));
+      |  `undef LTSM_M
+      |`endif
+      |endmodule
+      |""".stripMargin
+  )
+}
+
 /** Prints a clock's period whenever it settles on a new value: after three
   * consecutive posedge-to-posedge intervals of the same length, and only if
   * that length differs from the last one printed. Tests grep the log for the
@@ -141,7 +171,8 @@ class SimTop(
     serialTLFreqMHz: Option[Double] = None,
     memTrafficMonitor: Boolean = false, // experiments only, see IrisExperiments.scala
     clockTapMonitor: Boolean = false,
-    timeoutUs: Long = 1000000
+    timeoutUs: Long = 1000000,
+    ltsmMonitor: Boolean = false
 )(implicit
     p: Parameters
 ) extends RawModule {
@@ -150,6 +181,10 @@ class SimTop(
     new TestHarness(nChips, binaryPaths, plusArgs, fast, serialTLFreqMHz, clockTapMonitor)
   )
   if (memTrafficMonitor) Module(new MemTrafficMonitor)
+  if (ltsmMonitor) {
+    require(nChips == 2, "LtsmMonitor names the two-chip harness's links")
+    Module(new LtsmMonitor)
+  }
   harness.io.reset := driver.reset
   driver.success := harness.io.success
 }
@@ -165,6 +200,9 @@ class TestDriver(timeoutUs: Long)
       | input success,
       | output reg reset
       |);
+      | // Own time unit: the UCIe behavioral clock models set `timescale 1ps,
+      | // which otherwise carries over and turns the 10 ns reset into 10 ps.
+      | timeunit 1ns/1ps;
       |`ifdef DEBUG
       | reg [2047:0] fsdbfile = 0;
       |`endif
@@ -472,14 +510,20 @@ class IrisSpec extends AnyFunSpec {
       )
     }
 
-    it("should run mmt4d pytorch kernel test") {
+    // XNNPACK's int8 VME GEMM microkernels (qs8_qc8w gemm/igemm and qd8_f32_qc8w
+    // gemm 16x4v__vme, as ExecuTorch runs them) against a scalar reference:
+    // tile pairs, the strided activation packer and the pipelined
+    // requantization epilogues on the Shuttle tile's OPU. Built by
+    // `make conformance-smoke-vme.riscv` in zephyr-chipyard-sw/tests/xnn-vme-ukernel.
+    it("should run XNNPACK qs8 and qd8 VME kernels") {
       implicit val p = new IrisConfig(sim = true)
-      val workDir = Utils.buildRoot / "Iris_should_run_mmt4d_pytorch"
+      val workDir = Utils.buildRoot / "Iris_should_run_xnnpack_vme_kernels"
 
       Utils.simulateTopWithBinaries(
         workDir,
         nChips = 1,
-        binaryPaths = Seq(os.Path("/scratch/milesrusch/iree/kernels/test_mmt4d_pytorch.riscv")),
+        binaryPaths = Seq(os.Path(
+          "/scratch/milesrusch/chipyard/zephyr-chipyard-sw/tests/xnn-vme-ukernel/conformance-smoke-vme.riscv")),
         fast = true
       )
     }
@@ -560,6 +604,36 @@ class IrisSpec extends AnyFunSpec {
       )
     }
 
+    // The lab's bring-up: two chips, both UCIe links wired between them, and
+    // the host only loading the program over each chip's serial TL. Each
+    // chip's Rocket hart sets its clocks with software PLL lock detection,
+    // trains both links with the generated software-trained bring-up at
+    // 16 GT/s, then checks traffic both ways through each router port. The
+    // Shuttle harts park. On the core a register access takes tens of cycles,
+    // far inside what the controller's training timers allow while it waits
+    // on software; an off-chip host's per-access latency is not.
+    it("should bring up both UCIe links between two chips from the Rocket cores") {
+      implicit val p = new IrisConfig(sim = true)
+      val workDir = Utils.buildRoot / "Iris_should_bring_up_two_chips_from_the_Rocket_cores"
+      val chipidReg = p(ChipletRoutingKey).get.routerParams.tableAddress + p(ChipletRoutingKey).get.routerParams.tableEntries * 32
+      val binary = Utils.root / "software/ucie-two-chip-bringup.riscv"
+      Utils.simulateTopWithBinaries(
+        workDir,
+        nChips = 2,
+        binaryPaths = Seq(binary, binary),
+        plusArgs = Seq(1, 2).map(id => Seq(f"+init_write=0x${chipidReg}%08x:0x${id}%08x")),
+        timeoutUs = 6000,
+        ltsmMonitor = true,
+        // The software trainer's sweep samples on the data edges on purpose.
+        // There the RX model gives x, which would reach the partner's point
+        // test results over the sideband and hang training; resolve such
+        // samples to random bits instead, as silicon's comparators do (as
+        // ucie's two-die bench does for its software-trainer runs). The
+        // traffic the program checks afterwards holds the phase it settles on.
+        defines = Seq("RX_APERTURE_RANDOM")
+      )
+    }
+
     it("should run ucie loopback test") {
             implicit val p = new IrisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_ucie_loopback_test"
@@ -612,10 +686,13 @@ class IrisSpec extends AnyFunSpec {
       val counts = Seq("chip0.ucie0", "chip0.ucie1").map { link =>
         link -> Utils.debugBumpCounts(simLog, link)
       }
+      // `mux1` follows bit 0 of each received word, so it moves at most once
+      // a word and idle words are zero: about 32 times in the program's
+      // 64-word LFSR run. 16 is clear of that and of a bump that never moves.
       for ((link, bumps) <- counts) {
         assert(Set("mux0", "mux1").subsetOf(bumps.keySet))
         for ((bump, n) <- bumps) {
-          assert(n > 64, s"$link debug bump $bump only moved $n times")
+          assert(n > 16, s"$link debug bump $bump only moved $n times")
         }
       }
       assert(
