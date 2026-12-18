@@ -796,6 +796,21 @@ class IrisSpec extends AnyFunSpec {
       Utils.assertLogContains(simLog, "multihart-vme-gemm: all checks passed")
     }
 
+    it("should run a VME GEMM on both Shuttle tiles on the SBUS crossbar") {
+      // As above, on the configuration the VLSI flow builds: rocket-chip's
+      // SBUS crossbar instead of the Constellation NoC, 500 MHz buses.
+      implicit val p = new IrisConfig(sim = true, noc = false, busMHz = 500.0)
+      val workDir = Utils.buildRoot / "Iris_should_run_multihart_vme_gemm_xbar"
+
+      val simLog = Utils.simulateTopWithBinaries(
+        workDir,
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/multihart-vme-gemm.riscv"),
+        fast = true
+      )
+      Utils.assertLogContains(simLog, "multihart-vme-gemm: all checks passed")
+    }
+
     it("should keep running with the clock dividers programmed") {
       // clock-div.riscv steps the uncore and per-tile dividers through /2, /3
       // and /7, one at a time and mixed; each hart measures its clock against
