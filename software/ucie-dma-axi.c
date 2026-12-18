@@ -3,8 +3,9 @@
 // DMA engine, and captures the frames that come back: it reads chip 2's memory
 // with AR, writes it with AW/W, and times both.
 //
-// Needs both links built with protocols TL, AXI4 and DMA, in that order. Frame
-// layouts are the AXI4 protocol's default format, as printed at elaboration.
+// Chip 1 is the default Iris (protocols TL, DMA); chip 2's links carry only
+// AXI4. Frame layouts are the AXI4 protocol's default format, as printed at
+// elaboration.
 
 #include <stdio.h>
 #include <stdint.h>
@@ -19,8 +20,7 @@
 
 // Not in ucie.h, whose links carry TL only
 #define UCIE_PROTOCOL_SEL 0x12000UL
-#define PROTOCOL_AXI4 1
-#define PROTOCOL_DMA 2
+#define PROTOCOL_DMA 1
 #define UCIE_DMA_REGS (0x13000UL + PROTOCOL_DMA * 0x1000UL)
 
 // UcieDma.regNames order
@@ -331,8 +331,8 @@ static void axi_chip(void) {
   done_flag = 0;
   last_run_id = 0;
 
+  // One protocol, so no protocolSel
   setup_ucie(UCIE1_REG_BASE);
-  reg_write64(UCIE1_REG_BASE + UCIE_PROTOCOL_SEL, PROTOCOL_AXI4);
   reg_write64(UCIE1_REG_BASE + UCIE_MAINBAND_MODE, UCIE_BAND_MODE_TL);
   reset_datapath(UCIE1_REG_BASE);
   __sync_synchronize();

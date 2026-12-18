@@ -145,7 +145,9 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
       extraSources: Map[String, String] = Map.empty,
       digitalFreqMHz: Int = 500,
       ucieBypassFreqMHz: Double = 8000,
-      timeoutUs: Long = 1000000
+      timeoutUs: Long = 1000000,
+      // Each chip's config, for chips built differently. Empty: all from `p`.
+      chipParams: Seq[Parameters] = Seq.empty
   )(implicit p: Parameters): Path = {
     binaryPaths.zipWithIndex.foreach { case (path, i) =>
       assert(
@@ -174,7 +176,8 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
         clockTapMonitor,
         digitalFreqMHz,
         ucieBypassFreqMHz,
-        timeoutUs
+        timeoutUs,
+        chipParams
       ),
       args = Array(
         "--target-dir",
