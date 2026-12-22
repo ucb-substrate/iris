@@ -382,6 +382,9 @@ class TestHarness(
       ucie.phy.digitalBypassClk := ucieDigitalBypassClock
       ucie.phy.sidebandBypassClk := ucieSidebandBypassClock
       ucie.phy.refClk := ucieRefClock
+      // The board's resistor on the ZQ bump, on the link with one. Not part
+      // of the die-to-die wiring below.
+      ucie.zq_cal_50ohm.foreach(_ := true.B)
       val monitor = Module(
         new DebugBumpMonitor(s"chip$chipId.ucie$i", ucie.debug.txData.isDefined)
       )
@@ -676,9 +679,9 @@ class IrisSpec extends AnyFunSpec {
     // run by the core through the SoC bus and UCIe register map, over the
     // behavioral lanes and clocking tile.
     // The loopback program turns every observation driver on for one LFSR run,
-    // with `mux0` on the TX divided clock and `mux1` on an RX data lane, and
-    // drives the TX debug lane on the link that has one. So every debug bump
-    // of both links must toggle, which shows the scope points reach the pins.
+    // with `mux0` on the TX divided clock and `mux1` on an RX data lane. So
+    // every debug bump of both links must toggle, which shows the scope points
+    // reach the pins. Iris has no TX data debug lane, so no link reports one.
     def checkDebugBumps(simLog: Path): Unit = {
       val counts = Seq("chip0.ucie0", "chip0.ucie1").map { link =>
         link -> Utils.debugBumpCounts(simLog, link)
@@ -693,8 +696,8 @@ class IrisSpec extends AnyFunSpec {
         }
       }
       assert(
-        counts.exists(_._2.contains("txData")),
-        "no link reported a TX data debug lane"
+        !counts.exists(_._2.contains("txData")),
+        "a link reported a TX data debug lane, which Iris no longer has"
       )
     }
 
