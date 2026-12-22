@@ -100,10 +100,9 @@ static int train(uintptr_t base)
   uint64_t t1 = rdcycle();
   uint64_t status = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
   int up = (status >> 47) & 1;
-  printf("%s: %s after %lu cycles; LinkStatus %08lx, forwarded clock %d taps, rxUiDelay %lu\n",
+  printf("%s: %s after %lu cycles; LinkStatus %08lx, forwarded clock %d taps\n",
          link_name(base), up ? "up" : "NOT up", (unsigned long)(t1 - t0),
-         (unsigned long)(status >> 32), __builtin_popcountll(reg_read64(base + UCIE_CLK_PHASE_SEL)),
-         (unsigned long)reg_read64(base + UCIE_RX_UI_DELAY));
+         (unsigned long)(status >> 32), __builtin_popcountll(reg_read64(base + UCIE_CLK_PHASE_SEL)));
   return up ? 0 : 1;
 }
 
