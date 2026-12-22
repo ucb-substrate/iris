@@ -194,10 +194,9 @@ track and the forwarded clock have their own bumps.
   - `software/ucie-loopback.c` runs `setup_ucie` on both links, puts both mainbands in TileLink
     mode, and does remote reads and writes through the router. It tests the TileLink path, not
     PhyTest, and needs both links working.
-  - `software/ucie-digital-loopback.c` runs `setup_ucie_digital` on both links. That aligns each
-    RX's words to its own TX's through PhyTest (`align_rx_words`, `ucie/docs/phytest_bringup.md`
-    §8.4), prints the RX UI delay it set, then trains the UCIe controller. It spins forever if
-    link training never completes. On the harness both links delay their RX lanes 20 UI, train,
+  - `software/ucie-digital-loopback.c` runs `setup_ucie_digital` on both links, which trains the
+    UCIe controller (its aligner finds the RX word boundary by itself, so no PhyTest run comes
+    first). It spins forever if link training never completes. On the harness both links train
     and carry remote reads and writes.
   - Neither is a first-silicon program.
   - The PhyTest programs `software/phytest-loopback.c`, `phytest-clocks.c` and `phytest-two-chip.c`
@@ -223,8 +222,9 @@ track and the forwarded clock have their own bumps.
   8. Run the mainband LFSR, after an injected error has shown the counters count.
   9. Check the sideband with the sideband tester (`phytest_bringup.md` step 10).
   10. Run gated-clock bursts at the UCIe controller's postamble (step 11).
-  11. Hand the link to the UCIe controller (step 12): `setup_ucie_digital` on a link looped back
-      onto itself; by hand between two chips, since `align_rx_words` can't measure across them.
+  11. Hand the link to the UCIe controller (step 12): `setup_ucie_digital`, on a link looped back
+      onto itself or between two chips. It runs no PhyTest exchange with the partner, so the two
+      chips' software needn't be in step.
 - **Lessons from Kodiak, the previous chip** (`phytest_bringup.md` steps 4-9). The generated
   helpers already apply them: no clock on the observation bumps during link tests (`setup_ucie`
   leaves both muxes on select 0 and the TX debug lane's driver off), a distinct LFSR seed per lane
