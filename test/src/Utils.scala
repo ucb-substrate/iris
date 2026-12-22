@@ -65,7 +65,8 @@ script -e -f -c "./simulation </dev/null 2> >(spike-dasm > simulation.out)" simu
       incDirs: Seq[Path] = Seq.empty,
       loadmem: Option[Path] = None,
       debug: Boolean = false,
-      xprop: Boolean = false
+      xprop: Boolean = false,
+      defines: Seq[String] = Seq.empty
   ) = {
     val dramsim_ini = root / "testchipip" / "src" / "main" / "resources" / "dramsim2_ini"
     val debugCompileFlags = if (debug) " +define+DEBUG -debug_access+all -kdb -lca" else ""
@@ -104,7 +105,7 @@ vcs \\
   +define+layer$$Verification$$Assert$$Temporal \\
   +define+layer$$Verification$$Assume$$Temporal \\
   +define+layer$$Verification$$Cover$$Temporal \\
-  +define+VCS +define+FSDB +define+RANDOMIZE_MEM_INIT +define+RANDOMIZE_REG_INIT +define+RANDOMIZE_GARBAGE_ASSIGN +define+RANDOMIZE_INVALID_ASSIGN$debugCompileFlags$xpropCompileFlags \\
+  +define+VCS +define+FSDB +define+RANDOMIZE_MEM_INIT +define+RANDOMIZE_REG_INIT +define+RANDOMIZE_GARBAGE_ASSIGN +define+RANDOMIZE_INVALID_ASSIGN${defines.map(d => s" +define+$d").mkString}$debugCompileFlags$xpropCompileFlags \\
   -o simulation -Mdir=vcs-sources
 script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_dir=${dramsim_ini.toString}${loadmem.map(p => s" +loadmem=${p.toString}").getOrElse("")}$debugRuntimeFlag +permissive-off placeholder-binary </dev/null 2> >(spike-dasm > simulation.out)" simulation.log
 """
@@ -147,7 +148,9 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
       ucieBypassFreqMHz: Double = 8000,
       timeoutUs: Long = 1000000,
       // Each chip's config, for chips built differently. Empty: all from `p`.
-      chipParams: Seq[Parameters] = Seq.empty
+      chipParams: Seq[Parameters] = Seq.empty,
+      ltsmMonitor: Boolean = false,
+      defines: Seq[String] = Seq.empty
   )(implicit p: Parameters): Path = {
     binaryPaths.zipWithIndex.foreach { case (path, i) =>
       assert(
@@ -177,7 +180,8 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
         digitalFreqMHz,
         ucieBypassFreqMHz,
         timeoutUs,
-        chipParams
+        chipParams,
+        ltsmMonitor
       ),
       args = Array(
         "--target-dir",
@@ -204,7 +208,8 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
       incDirs = os.walk(sourceDir).filter(os.isDir) ++ Seq(sourceDir),
       loadmem = if (fast) Some(binaryPaths(0)) else None,
       debug = debug,
-      xprop = xprop
+      xprop = xprop,
+      defines = defines
     )
 
     os.proc(

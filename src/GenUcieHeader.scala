@@ -33,8 +33,8 @@ object GenUcieHeader {
     // distribution netlist and the DCC controller's source do not reach it:
     // the offsets are relative to each port's own MMIO base, the moduleId only
     // names modules, and the other two are physical design. Nor do
-    // `hasTxDebugLane` and the PSIJ macros: a port without one keeps its
-    // registers' slots, holding nothing.
+    // `hasTxDebugLane`, the PSIJ macros and the ZQ calibration: a port without
+    // one keeps its registers' slots, holding nothing.
     val canonical = ports.map(
       _.copy(
         address = ports.head.address,
@@ -43,16 +43,18 @@ object GenUcieHeader {
         dccCalImpl = ports.head.dccCalImpl,
         hasTxDebugLane = true,
         psijTrackerLane = ports.flatMap(_.psijTrackerLane).headOption,
-        hasPsijPll = ports.exists(_.hasPsijPll)
+        hasPsijPll = ports.exists(_.hasPsijPll),
+        hasZqCal = ports.exists(_.hasZqCal)
       )
     )
     require(
       canonical.forall(_ == canonical.head),
       "UCIe ports must share a register layout, but their parameters differ " +
-        s"beyond address, moduleId, clock distribution, DCC controller, TX debug lane and PSIJ macros: ${canonical.distinct.mkString("\n")}"
+        s"beyond address, moduleId, clock distribution, DCC controller, TX debug lane, PSIJ macros and ZQ calibration: ${canonical.distinct.mkString("\n")}"
     )
-    // Rendered with the lane and the PSIJ macros, so their registers come out
-    // as real ones; on a port without one they read 0 and drop writes.
+    // Rendered with the lane, the PSIJ macros and the ZQ calibration, so their
+    // registers come out as real ones; on a port without one they read 0 and
+    // drop writes.
     edu.berkeley.cs.uciedigital.tilelink.GenUcieHeader
       .render(canonical.head, regenCommand)
   }
