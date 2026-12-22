@@ -417,10 +417,10 @@ class TestHarness(
 }
 
 class IrisSpec extends AnyFunSpec {
-  /** TEMPORARY: the chip every test below runs, the one ShuttleTile is being
-    * built from: rocket-chip's SBUS crossbar at 1 GHz (no NoC) and the
-    * scale-only MxScale vector unit (vtscale and MXFP8 opaccs, no vtadd). The
-    * default IrisConfig is the NoC chip at 500 MHz with the plain vector unit.
+  /** TEMPORARY: the chip every test below runs: rocket-chip's SBUS crossbar
+    * (no NoC) and the scale-only MxScale vector unit (vtscale and MXFP8
+    * opaccs, no vtadd). The default IrisConfig is the NoC chip with the plain
+    * vector unit.
     */
   // IRIS_TEST_NOC / IRIS_TEST_BUS_MHZ / IRIS_TEST_MXSCALE override one
   // setting each, to find which of them a failing test depends on.
@@ -428,7 +428,8 @@ class IrisSpec extends AnyFunSpec {
     new IrisConfig(
       sim = sim,
       noc = sys.env.get("IRIS_TEST_NOC").map(_ == "1").getOrElse(false),
-      busMHz = sys.env.get("IRIS_TEST_BUS_MHZ").map(_.toDouble).getOrElse(1000.0),
+      // IrisConfig's default bus frequency
+      busMHz = sys.env.get("IRIS_TEST_BUS_MHZ").map(_.toDouble).getOrElse(500.0),
       opuMxScale = sys.env.get("IRIS_TEST_MXSCALE").map(_ == "1").getOrElse(true),
       opuTileAdd = false
     )
@@ -511,12 +512,12 @@ class IrisSpec extends AnyFunSpec {
       }
     }
 
-    // TEMPORARY: the IrisTop being placed and routed with the MxScale vector
-    // unit and power-of-two vtadd (opuTileAddF32Scale off) -- noc off, 1 GHz
-    // bus -- running build/pow2_bench/bench.riscv, a symlink: point it at
-    // another binary and rerun sim/simulation without recompiling.
+    // TEMPORARY: IrisTop with the MxScale vector unit and power-of-two vtadd
+    // (opuTileAddF32Scale off) on the SBUS crossbar, running
+    // build/pow2_bench/bench.riscv, a symlink: point it at another binary and
+    // rerun sim/simulation without recompiling.
     it("with power-of-two vtadd should run build/pow2_bench/bench.riscv") {
-      implicit val p = new IrisConfig(sim = true, noc = false, busMHz = 1000.0, opuMxScale = true, opuTileAddF32 = false)
+      implicit val p = new IrisConfig(sim = true, noc = false, opuMxScale = true, opuTileAddF32 = false)
       Utils.simulateTopWithBinaries(
         Utils.buildRoot / "Iris_pow2_vtadd_should_run_bench",
         nChips = 1,
@@ -528,7 +529,7 @@ class IrisSpec extends AnyFunSpec {
     // TEMPORARY: the same with FP8-precision vtadd row scales (opuTileAddFP8Scale),
     // running build/fp8_bench/bench.riscv (a symlink, likewise).
     it("with FP8-scale vtadd should run build/fp8_bench/bench.riscv") {
-      implicit val p = new IrisConfig(sim = true, noc = false, busMHz = 1000.0, opuMxScale = true,
+      implicit val p = new IrisConfig(sim = true, noc = false, opuMxScale = true,
         opuTileAddF32 = false, opuTileAddFP8 = true)
       Utils.simulateTopWithBinaries(
         Utils.buildRoot / "Iris_fp8_vtadd_should_run_bench",
