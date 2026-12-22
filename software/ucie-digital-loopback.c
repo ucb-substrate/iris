@@ -68,14 +68,10 @@ int main(void) {
   reg_write64(UCIE0_REG_BASE + UCIE_CLK_GATE_EDGE_SEL, CENTRED_EDGE_SEL);
   set_global_delay(UCIE0_REG_BASE, CENTRED_DELAY_TAPS);
   setup_ucie_digital(UCIE0_REG_BASE);
-  printf("UCIe0 RX lanes held back %ld UI to align words\n",
-         reg_read64(UCIE0_REG_BASE + UCIE_RX_UI_DELAY));
   printf("Setting up UCIe1 (digital controller)\n");
   reg_write64(UCIE1_REG_BASE + UCIE_CLK_GATE_EDGE_SEL, CENTRED_EDGE_SEL);
   set_global_delay(UCIE1_REG_BASE, CENTRED_DELAY_TAPS);
   setup_ucie_digital(UCIE1_REG_BASE);
-  printf("UCIe1 RX lanes held back %ld UI to align words\n",
-         reg_read64(UCIE1_REG_BASE + UCIE_RX_UI_DELAY));
 
   printf("Testing UCIe at port 0\n");
   program_router(0, 1, 0);

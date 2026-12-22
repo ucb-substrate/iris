@@ -457,7 +457,7 @@
 #define UCIE_RX_VREF_TERMINATED 0x50ULL
 #define UCIE_RX_VREF_UNTERMINATED 0x80ULL
 #define UCIE_PLL_LOCK_SAMPLES 0x10ULL
-#define UCIE_PLL_LOCK_STABLE_WINDOWS 0x10ULL
+#define UCIE_PLL_LOCK_STABLE_WINDOWS 0x30ULL
 #define UCIE_PLL_LOCK_WINDOWS 0x80ULL
 #define UCIE_PLL_LOCK_DITHER_CODES 0x8ULL
 #define UCIE_PLL_CODE_INT_MAX 0x8fULL
@@ -528,6 +528,7 @@
 #define UCIE_GATE_PICK_END_DATA 0x1ULL
 #define UCIE_GATE_PICK_END_RACE 0x2ULL
 #define UCIE_TRAIN_PACKETS 0x10ULL
+#define UCIE_ALIGN_RX_PACKETS 0x4ULL
 #define UCIE_TRAIN_SLIP_RATIO 0x4ULL
 #define UCIE_CLK_UNGATE_SRC_PLL_LOCK 0x0ULL
 #define UCIE_CLK_UNGATE_SRC_MMIO 0x1ULL
@@ -1561,7 +1562,7 @@ static inline void pll_lock_ungate(uintptr_t base) {
     if (ok == 0x0ULL) {
       run = 0x0ULL;
     }
-    if (run >= 0x10ULL) {
+    if (run >= 0x30ULL) {
       reg_write64(base + UCIE_CLK_CFG_UNGATE_REQ, 0x1ULL);
       printf("pll_lock locked %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", (uint64_t)(w), (uint64_t)(rlo8), (uint64_t)(rhi8), (uint64_t)(rlo12), (uint64_t)(rhi12));
       done = 0x1ULL;
@@ -1642,7 +1643,7 @@ static inline void abandon_rate_change(uintptr_t base) {
   }
 }
 
-static inline void align_rx_words(uintptr_t base) {
+static inline void align_rx_words_setup(uintptr_t base) {
   reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_PHYTEST);
   reg_write64(base + UCIE_MAINBAND_MODE, UCIE_BAND_MODE_MANUAL);
   reg_write64(base + UCIE_TX_CLK_P, UCIE_DEFAULT_CLK_P);
@@ -1653,7 +1654,8 @@ static inline void align_rx_words(uintptr_t base) {
     reg_write64(base + UCIE_RX_UI_DELAY + lane * UCIE_RX_UI_DELAY_WIDTH, 0x0ULL);
   }
   seed_lfsrs(base);
-  run_lfsr(base, 0x4ULL);
+}
+static inline void align_rx_words_apply(uintptr_t base) {
   {
     uint64_t received;
     uint64_t offset;
@@ -1668,6 +1670,11 @@ static inline void align_rx_words(uintptr_t base) {
       }
     }
   }
+}
+static inline void align_rx_words(uintptr_t base) {
+  align_rx_words_setup(base);
+  run_lfsr(base, UCIE_ALIGN_RX_PACKETS);
+  align_rx_words_apply(base);
 }
 
 static inline void set_strobe_in_active(uintptr_t base, uint64_t words) {
@@ -1709,7 +1716,6 @@ static inline void setup_ucie_digital(uintptr_t base) {
   for (int lane = 0; lane < 20; lane++) {
     set_rx_termination(base, lane, UCIE_RX_TERMINATION);
   }
-  align_rx_words(base);
   reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x20ULL);
   reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
   reset_datapath(base);
@@ -1779,7 +1785,6 @@ static inline void setup_ucie_digital_at_rate(uintptr_t base, uint64_t rate) {
   for (int lane = 0; lane < 20; lane++) {
     set_rx_termination(base, lane, UCIE_RX_TERMINATION);
   }
-  align_rx_words(base);
   reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x20ULL);
   reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
   reset_datapath(base);
@@ -1951,7 +1956,6 @@ static inline void setup_ucie_digital_sw_trained(uintptr_t base, uint64_t rate) 
   for (int lane = 0; lane < 20; lane++) {
     set_rx_termination(base, lane, UCIE_RX_TERMINATION);
   }
-  align_rx_words(base);
   reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x20ULL);
   reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
   reset_datapath(base);
