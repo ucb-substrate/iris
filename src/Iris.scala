@@ -505,8 +505,23 @@ class WithIrisUncore(sim: Boolean = false, busMHz: Double = 500.0)
   *   SBUS crossbar.
   * @param busMHz
   *   the uncore bus frequencies (`WithIrisUncore`).
+  * @param opuMxScale
+  *   the vector unit of saturn's VMEV256D128MxScaleShuttleConfig: vtscale and
+  *   MXFP8 block-scaled opaccs (`useOpuScale`), vtadd (`useOpuTileAdd`) and
+  *   split TileLink ports (`tlSplitPorts`).
+  * @param opuTileAdd
+  *   with `opuMxScale`, vtadd (`useOpuTileAdd`) as well. TEMPORARY: off for
+  *   the scale-only OuterProductCluster area comparison.
+  * @param opuTileAddF32
+  *   with `opuTileAdd`, vtadd's FP32 row scales (`opuTileAddF32Scale`). Off,
+  *   vtadd scales by powers of two only and every cell's multiplier stays FP8
+  *   wide. TEMPORARY, for that OuterProductCluster's area.
+  * @param opuTileAddFP8
+  *   with `opuTileAddF32` off, vtadd keeps its row scales, at FP8 precision
+  *   (`opuTileAddFP8Scale`): 24 x 4 multipliers. TEMPORARY, likewise.
   */
-class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500.0)
+class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500.0, opuMxScale: Boolean = false, opuTileAdd: Boolean = true,
+    opuTileAddF32: Boolean = true, opuTileAddFP8: Boolean = false)
     extends Config(
       new WithIrisTileClockGater ++
       new WithIrisTacitTrace(sim) ++
@@ -570,10 +585,13 @@ class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500
         new saturn.shuttle.WithShuttleVectorUnit(
           256,
           128,
-          VectorParams.opuMxParams.copy(
-            issStructure = VectorIssueStructure.MultiFMAIntMAC,
-            vsiqEntries = 16, vdqEntries = 8, vxissqEntries = 8, vsissqEntries = 8,
-            opuReadoutIssqEntries = 8)
+          {
+            val p = VectorParams.opuMxParams.copy(
+              issStructure = VectorIssueStructure.MultiFMAIntMAC,
+              vsiqEntries = 16, vdqEntries = 8, vxissqEntries = 8, vsissqEntries = 8,
+              opuReadoutIssqEntries = 8)
+            if (opuMxScale) p.copy(useOpuScale = true, useOpuTileAdd = opuTileAdd, opuTileAddF32Scale = opuTileAddF32, opuTileAddFP8Scale = opuTileAddFP8, tlSplitPorts = true) else p
+          }
         ) ++
         new shuttle.common.WithShuttleVectorIssueLane1 ++
         new shuttle.common.WithShuttleVConfigPairs ++
