@@ -612,9 +612,7 @@ class IrisSpec extends AnyFunSpec {
     // Shuttle harts park. On the core a register access takes tens of cycles,
     // far inside what the controller's training timers allow while it waits
     // on software; an off-chip host's per-access latency is not.
-    it("should bring up both UCIe links between two chips from the Rocket cores") {
-      implicit val p = new IrisConfig(sim = true)
-      val workDir = Utils.buildRoot / "Iris_should_bring_up_two_chips_from_the_Rocket_cores"
+    def twoChipRocketBringup(workDir: Path)(implicit p: Parameters): Unit = {
       val chipidReg = p(ChipletRoutingKey).get.routerParams.tableAddress + p(ChipletRoutingKey).get.routerParams.tableEntries * 32
       val binary = Utils.root / "software/ucie-two-chip-bringup.riscv"
       Utils.simulateTopWithBinaries(
@@ -632,6 +630,21 @@ class IrisSpec extends AnyFunSpec {
         // traffic the program checks afterwards holds the phase it settles on.
         defines = Seq("RX_APERTURE_RANDOM")
       )
+    }
+
+    it("should bring up both UCIe links between two chips from the Rocket cores") {
+      implicit val p: Parameters = new IrisConfig(sim = true)
+      twoChipRocketBringup(Utils.buildRoot / "Iris_should_bring_up_two_chips_from_the_Rocket_cores")
+    }
+
+    // The same bring-up on the SBUS that is taped out: rocket-chip's crossbar
+    // (`noc = false`), as the top level's flow elaboration builds it, rather
+    // than the Constellation NoC every other test here uses. TileLink monitors
+    // stay on (`sim`), so the crossbar, the chiplet router and both links'
+    // manager and client ports are checked as the traffic runs.
+    it("should bring up two chips' UCIe links from the Rocket cores on the tapeout SBUS") {
+      implicit val p: Parameters = new IrisConfig(sim = true, noc = false)
+      twoChipRocketBringup(Utils.buildRoot / "Iris_should_bring_up_two_chips_from_the_Rocket_cores_tapeout_sbus")
     }
 
     it("should run ucie loopback test") {
@@ -839,6 +852,24 @@ class IrisSpec extends AnyFunSpec {
       // shared DRAM lines with AMOs and LR/SC; hart 0 checks the final values.
       implicit val p = new IrisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_multihart_vec_amo"
+
+      val simLog = Utils.simulateTopWithBinaries(
+        workDir,
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/multihart-vec-amo.riscv"),
+        fast = true
+      )
+      Utils.assertLogContains(simLog, "multihart-vec-amo: all checks passed")
+    }
+
+    // Registered as ignored: on the crossbar the two Shuttle harts never leave
+    // the 64-bit LR/SC loop of the contention phase, so the run does not end
+    // (it ran 2 h of CPU against 24 min on the NoC). Unignore it once that is
+    // explained and fixed.
+    ignore("should run the multihart vector and AMO kernel on the tapeout SBUS") {
+      // The test above, on the SBUS crossbar that is taped out (`noc = false`).
+      implicit val p = new IrisConfig(sim = true, noc = false)
+      val workDir = Utils.buildRoot / "Iris_should_run_multihart_vec_amo_tapeout_sbus"
 
       val simLog = Utils.simulateTopWithBinaries(
         workDir,
