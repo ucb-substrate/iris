@@ -491,7 +491,7 @@
 #define UCIE_TRACK_VALID_LANE_SEL 0x11ULL
 #define UCIE_SRAM_PACKETS 0x40ULL
 #define UCIE_CLK_POSTAMBLE_UI 0x2ULL
-#define UCIE_STROBE_POSTAMBLE_WORDS 0x8ULL
+#define UCIE_STROBE_POSTAMBLE_WORDS 0x9ULL
 #define UCIE_CLK_METER_WINDOW_CYCLES 0x400ULL
 #define UCIE_RATE_CFG_MAIN_CLK_SEL_LSB 0x4ULL
 #define UCIE_RATE_CFG_TX_CLK_DIV_LSB 0x2ULL
@@ -1138,7 +1138,7 @@ static inline void gate_check_tx_send(uintptr_t base, uint64_t packets, uint64_t
   reg_write64(base + UCIE_TX_BURST_PACKETS, 0x2ULL);
   reg_write64(base + UCIE_TX_IDLE_PACKETS, 0x4ULL);
   reg_write64(base + UCIE_TX_CLK_PREAMBLE, 0x0ULL);
-  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x20ULL);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
   reg_write64(base + UCIE_TX_CLK_PARK_ALTERNATE, (gating == 0x2ULL) ? 0x1ULL : 0x0ULL);
   reg_write64(base + UCIE_TX_FSM_RST, 0x1ULL);
   reg_write64(base + UCIE_TX_CLK_GATE, (gating != 0x0ULL) ? 0x1ULL : 0x0ULL);
@@ -1716,7 +1716,7 @@ static inline void setup_ucie_digital(uintptr_t base) {
   for (int lane = 0; lane < 20; lane++) {
     set_rx_termination(base, lane, UCIE_RX_TERMINATION);
   }
-  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x20ULL);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
   reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
   reset_datapath(base);
   reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
@@ -1785,7 +1785,7 @@ static inline void setup_ucie_digital_at_rate(uintptr_t base, uint64_t rate) {
   for (int lane = 0; lane < 20; lane++) {
     set_rx_termination(base, lane, UCIE_RX_TERMINATION);
   }
-  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x20ULL);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
   reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
   reset_datapath(base);
   reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
@@ -1956,7 +1956,7 @@ static inline void setup_ucie_digital_sw_trained(uintptr_t base, uint64_t rate) 
   for (int lane = 0; lane < 20; lane++) {
     set_rx_termination(base, lane, UCIE_RX_TERMINATION);
   }
-  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x20ULL);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
   reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
   reset_datapath(base);
   reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);

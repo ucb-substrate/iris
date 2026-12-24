@@ -82,10 +82,9 @@ static void test_valid_on_track(uintptr_t base) {
 // Bursts with the forwarded clock gated between them, as the UCIe controller
 // parks it. The RX lanes deserialize only on clock edges, so this stops and
 // restarts the real receiver.
-// Gating with no preamble, as UCIe does, and two packets of postamble, which
-// cover every RX word alignment (ucie/docs/phytest_bringup.md, section 8; one,
-// the reset value, loses the run's last packet unless a clock burst first
-// lines the RX words up with the bursts). The clock
+// Gating with no preamble, as UCIe does, and the reset value's three packets of
+// postamble, which cover every RX word alignment (ucie/docs/phytest_bringup.md,
+// section 8). The clock
 // parks high and low in turn, then always low. With no preamble, the first
 // edge after a park must sample the burst's first data UI, so the test centres
 // the forwarded clock and restores it afterwards.
@@ -95,7 +94,7 @@ static void test_gated_bursts(uintptr_t base) {
   const uint64_t edge_sel = pt_rd(base, UCIE_CLK_GATE_EDGE_SEL);
   PT_CHECK_EQ("preamble reset value", pt_rd(base, UCIE_TX_CLK_PREAMBLE), 0);
   PT_CHECK_EQ("postamble reset value", pt_rd(base, UCIE_TX_CLK_POSTAMBLE),
-              32 / UCIE_CLK_POSTAMBLE_UI);
+              96 / UCIE_CLK_POSTAMBLE_UI);
   PT_CHECK_EQ("park alternation reset value",
               pt_rd(base, UCIE_TX_CLK_PARK_ALTERNATE), 1);
   pt_set_seeds(base, pt_seed, pt_seed);
@@ -108,7 +107,6 @@ static void test_gated_bursts(uintptr_t base) {
   reset_dividers(base);
   set_clk_en(base, 1);
   set_rx_clk_en(base, 1);
-  pt_wr(base, UCIE_TX_CLK_POSTAMBLE, 64 / UCIE_CLK_POSTAMBLE_UI);
   for (int alternate = 1; alternate >= 0; alternate--) {
     pt_wr(base, UCIE_TX_CLK_PARK_ALTERNATE, alternate);
 
@@ -133,7 +131,6 @@ static void test_gated_bursts(uintptr_t base) {
     pt_wr(base, UCIE_TX_IDLE_PACKETS, 0);
   }
   pt_wr(base, UCIE_TX_CLK_PARK_ALTERNATE, 1);
-  pt_wr(base, UCIE_TX_CLK_POSTAMBLE, 32 / UCIE_CLK_POSTAMBLE_UI);
   pt_wr(base, UCIE_RX_BURST_MODE, 0);
   set_clk_en(base, 0);
   set_rx_clk_en(base, 0);
