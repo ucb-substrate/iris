@@ -451,6 +451,26 @@ class IrisSpec extends AnyFunSpec {
       )
     }
 
+    // A router-table miss: one denied response and nothing sent out. Run on both
+    // SBUS builds; the crossbar is the one taped out.
+    for ((noc, tag) <- Seq(true -> "", false -> "_tapeout_sbus")) {
+      it(s"should answer a router-table miss with one error and send nothing${if (noc) "" else " on the tapeout SBUS"}") {
+        implicit val p: Parameters = new IrisConfig(sim = true, noc = noc)
+        val chipidReg = p(ChipletRoutingKey).get.routerParams.tableAddress +
+          p(ChipletRoutingKey).get.routerParams.tableEntries * 32
+        val workDir = Utils.buildRoot / s"Iris_should_answer_a_router_miss$tag"
+        val simLog = Utils.simulateTopWithBinaries(
+          workDir,
+          nChips = 1,
+          binaryPaths = Seq(Utils.root / "software/router-miss.riscv"),
+          plusArgs = Seq(Seq(f"+init_write=0x${chipidReg}%08x:0x1")),
+          fast = true,
+          timeoutUs = 800
+        )
+        Utils.assertLogContains(simLog, "router-miss: all checks passed")
+      }
+    }
+
     it("should run router tests") {
       implicit val p = new IrisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_router_test"
@@ -514,16 +534,22 @@ class IrisSpec extends AnyFunSpec {
     // gemm 16x4v__vme, as ExecuTorch runs them) against a scalar reference:
     // tile pairs, the strided activation packer and the pipelined
     // requantization epilogues on the Shuttle tile's OPU. Built by
-    // `make conformance-smoke-vme.riscv` in zephyr-chipyard-sw/tests/xnn-vme-ukernel.
+    // `make conformance-smoke-vme.riscv` in zephyr-chipyard-sw/tests/xnn-vme-ukernel,
+    // outside this repo: set IRIS_XNN_VME_BINARY to the built program. Without
+    // it the test is canceled, not failed.
     it("should run XNNPACK qs8 and qd8 VME kernels") {
       implicit val p = new IrisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_xnnpack_vme_kernels"
+      val binary = sys.env.get("IRIS_XNN_VME_BINARY").map(os.Path(_, os.pwd))
+      assume(
+        binary.exists(os.exists(_)),
+        "set IRIS_XNN_VME_BINARY to the path of conformance-smoke-vme.riscv to run this test"
+      )
 
       Utils.simulateTopWithBinaries(
         workDir,
         nChips = 1,
-        binaryPaths = Seq(os.Path(
-          "/scratch/milesrusch/chipyard/zephyr-chipyard-sw/tests/xnn-vme-ukernel/conformance-smoke-vme.riscv")),
+        binaryPaths = Seq(binary.get),
         fast = true
       )
     }
@@ -862,12 +888,28 @@ class IrisSpec extends AnyFunSpec {
       Utils.assertLogContains(simLog, "multihart-vec-amo: all checks passed")
     }
 
-    // Registered as ignored: on the crossbar the two Shuttle harts never leave
-    // the 64-bit LR/SC loop of the contention phase, so the run does not end
-    // (it ran 2 h of CPU against 24 min on the NoC). Unignore it once that is
-    // explained and fixed.
-    ignore("should run the multihart vector and AMO kernel on the tapeout SBUS") {
+    it("should run vector and scalar FP on Rocket's vector unit") {
+      // rocket-vfp.riscv: harts 2 (Rocket) and 0 (Shuttle) each run vector
+      // FMA-class ops (.vf and .vv), FP ops outside the FMA, and scalar
+      // fmadd/fmul/fadd at SEW 16, 32 and 64 on exact small integers; hart 0
+      // checks both. Rocket's .vf ops at SEW 16 and 32 once read their scalar
+      // as NaN: its FPU handed the vector unit the operand without its NaN box.
+      implicit val p = new IrisConfig(sim = true)
+      val workDir = Utils.buildRoot / "Iris_should_run_rocket_vfp"
+
+      val simLog = Utils.simulateTopWithBinaries(
+        workDir,
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/rocket-vfp.riscv"),
+        fast = true
+      )
+      Utils.assertLogContains(simLog, "rocket-vfp: all checks passed")
+    }
+
+    it("should run the multihart vector and AMO kernel on the tapeout SBUS") {
       // The test above, on the SBUS crossbar that is taped out (`noc = false`).
+      // The program ends at about 400 us. The timeout makes an LR/SC livelock
+      // between the Shuttle harts fail the test instead of hanging it.
       implicit val p = new IrisConfig(sim = true, noc = false)
       val workDir = Utils.buildRoot / "Iris_should_run_multihart_vec_amo_tapeout_sbus"
 
@@ -875,7 +917,8 @@ class IrisSpec extends AnyFunSpec {
         workDir,
         nChips = 1,
         binaryPaths = Seq(Utils.root / "software/multihart-vec-amo.riscv"),
-        fast = true
+        fast = true,
+        timeoutUs = 1500
       )
       Utils.assertLogContains(simLog, "multihart-vec-amo: all checks passed")
     }

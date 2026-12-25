@@ -29,15 +29,15 @@ ARCH = rv64imafdc
 ABI = lp64d
 ARCHFLAGS = -march=$(ARCH) -mabi=$(ABI)
 
-# rv64gcv_zfh_zvfh (not $(ARCH)): the RVV kernels in ucie-vec-memcpy.c and
-# multihart-vec-amo.c need the vector extension. Kept separate so it doesn't
-# force V onto every program.
+# rv64gcv_zfh_zvfh (not $(ARCH)): the RVV kernels in ucie-vec-memcpy.c,
+# multihart-vec-amo.c and rocket-vfp.c need the vector extension. Kept separate
+# so it doesn't force V onto every program.
 VEC_ARCHFLAGS = -march=rv64gcv_zfh_zvfh -mabi=$(ABI)
 
 CFLAGS  = -std=gnu99 -O2 -fno-common -fno-builtin-printf -Wall -specs=htif_nano.specs -Iinclude
 LDFLAGS = -specs=htif_nano.specs
 
-PROGRAMS = hello hello0 hello1 router ring-hello ucie-loopback ucie-digital-loopback tacit-always tacit-dma ucie-vec-memcpy multihart-vec-amo clock-div phytest-loopback phytest-clocks phytest-two-chip ucie-two-chip-bringup
+PROGRAMS = hello hello0 hello1 router router-miss ring-hello ucie-loopback ucie-digital-loopback tacit-always tacit-dma ucie-vec-memcpy multihart-vec-amo rocket-vfp clock-div phytest-loopback phytest-clocks phytest-two-chip ucie-two-chip-bringup
 
 .DEFAULT_GOAL := default
 
@@ -68,6 +68,12 @@ multihart-vec-amo.o: multihart-vec-amo.c
 	$(GCC) $(CFLAGS) $(VEC_ARCHFLAGS) -c $< -o $@
 
 multihart-vec-amo.riscv: multihart-vec-amo.o
+	$(GCC) $(LDFLAGS) $(VEC_ARCHFLAGS) $< -o $@
+
+rocket-vfp.o: rocket-vfp.c
+	$(GCC) $(CFLAGS) $(VEC_ARCHFLAGS) -c $< -o $@
+
+rocket-vfp.riscv: rocket-vfp.o
 	$(GCC) $(LDFLAGS) $(VEC_ARCHFLAGS) $< -o $@
 
 # saturn-vectors' MX vector benchmarks, built here so nothing is written into
