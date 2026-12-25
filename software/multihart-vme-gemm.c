@@ -14,6 +14,10 @@
 #define KERNEL_NAME "vme_gemm_2x1_kbias_pk_u" STR(PK_U)
 #include "multihart-vme.h"
 
+#if defined(B_IN_L2) && K_DIM % 4
+#error "B_IN_L2 needs K_DIM a multiple of 4 (the kernel reads B in 4-row steps)"
+#endif
+
 // ---------------------------------------------------------------------------
 // The kernel
 
@@ -180,19 +184,26 @@ static void make_inputs(size_t M, size_t N, size_t K) {
 static size_t setup(unsigned h, size_t r0, size_t rows, size_t M, size_t N, size_t K, size_t te, int fill) {
   uint8_t* base = hart_mem(h);
   size_t off = 0, bpad = 4 * (pk_steps(K) - 1) * N;
+  (void)bpad;
   work[h].r0 = r0;
   work[h].rows = rows;
   work[h].c = (uint32_t*)(base + off);  off += align64(rows * N * sizeof(uint32_t));
   work[h].apk = base + off;             off += align64(rows / (2 * te) * pk_steps(K) * 8 * te);
+#ifdef B_IN_L2
+  work[h].b = bm;
+#else
   work[h].b = base + off;               off += align64(bpad);
+#endif
   work[h].bd = (int8_t*)(base + off);   off += align64(4 * N);
   if (fill) {
     pack_a(work[h].apk, at + r0, M, rows, K, te);
+#ifndef B_IN_L2
     copy_u8(work[h].b, bm, K * N);
     for (size_t i = K * N, vl; i < bpad; i += vl) {
       vl = __riscv_vsetvl_e8m8(bpad - i);
       __riscv_vse8_v_u8m8(work[h].b + i, __riscv_vmv_v_x_u8m8(0, vl), vl);
     }
+#endif
     bias_digits(work[h].bd, c_bias, N);
   }
   return off;

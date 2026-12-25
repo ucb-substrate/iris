@@ -168,12 +168,18 @@ static size_t setup(unsigned h, size_t r0, size_t rows, size_t M, size_t N, size
   work[h].rows = rows;
   work[h].c = (uint32_t*)(base + off);  off += align64(rows * N * sizeof(uint32_t));
   work[h].apk = base + off;             off += align64(rows * K);
+#ifdef B_IN_L2
+  work[h].b = bm;
+#else
   work[h].b = base + off;               off += align64(K * N);
+#endif
   work[h].sa = base + off;              off += align64((K / BLK) * rows);
   work[h].sb = base + off;              off += align64((K / BLK) * N);
   if (fill) {
     pack_a(work[h].apk, at + r0, M, rows, K, te);
+#ifndef B_IN_L2
     copy_u8(work[h].b, bm, K * N);
+#endif
     for (size_t kb = 0; kb < K / BLK; kb++)
       copy_u8(work[h].sa + kb * rows, sa_in + kb * M + r0, rows);
     copy_u8(work[h].sb, sb_in, (K / BLK) * N);

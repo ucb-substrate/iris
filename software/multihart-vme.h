@@ -24,6 +24,24 @@
 // main() stops if a share doesn't fit. The one-core run does all of C in one
 // call if it fits one TCM, otherwise one call per share.
 //
+// -DB_IN_L2: both harts read the one B in DRAM through the shared L2 (512 KB)
+// instead of each copying it into its TCM, which leaves K <= (128 KB - 4RN) / R:
+//   M = 256, N = 192   K <= 224        M = 128, N = 192   K <= 1120
+//
+// Two-core wall time on the RTL (IrisConfig, scale-only MxScale), in cycles and
+// % of the two OPUs' 512 MACs/cycle; speedup over one core 1.84-1.97x in all:
+//   M x N x K       B in   int8          MXFP8
+//   256x192x64      TCM    11673  53%    11613  53%
+//   256x192x64      L2     10412  59%    10505  58%
+//   256x192x128     L2     15906  77%    16434  75%
+//   256x192x224     L2     25954  83%    27098  79%
+//   128x192x128     TCM     8698  71%     8563  72%
+//   128x192x128     L2      8457  72%     8704  71%
+//   128x192x256     TCM    13659  90%    14548  84%
+//   128x192x256     L2     14852  83%    15867  77%
+// K sets the utilization. B in the L2 is faster at K = 64 (B's loads leave
+// the TCM for A and C) and 8-9% slower at K = 256, but allows the larger K.
+//
 // Hart 0 runs the GEMM alone, then both harts run their halves at once. Each
 // timed call follows a warm-up call and ends with a fence. The two-core time is
 // hart 0's, from releasing hart 1 to seeing it finish. Each hart checks its rows
@@ -71,7 +89,9 @@
 #define TCM_BASE 0x70000000ul
 #define TCM_SIZE (128ul << 10)
 
-#define TIMEOUT_CYCLES 5000000ull
+#ifndef TIMEOUT_CYCLES
+#define TIMEOUT_CYCLES 5000000ull   // per wait; raise it for large K (input generation)
+#endif
 #define LINE __attribute__((aligned(64)))
 #define NOINLINE __attribute__((noinline))
 #define ALWAYS_INLINE inline __attribute__((always_inline))
@@ -85,6 +105,11 @@ static uint8_t* hart_mem(unsigned h) { return arena[h]; }
 #else
 static uint8_t* hart_mem(unsigned h) { return (uint8_t*)(TCM_BASE + h * TCM_SIZE); }
 #define MEM_NAME "its own TCM"
+#endif
+#ifdef B_IN_L2
+#define B_NAME ", B shared through the L2"
+#else
+#define B_NAME ""
 #endif
 
 static size_t align64(size_t x) { return (x + 63) & ~(size_t)63; }
@@ -366,7 +391,7 @@ int main(void) {
   enable_units();
   size_t te = vme_vsettnt_e32w1((size_t)-1), M, N, K = K_DIM;
   sizes(te, &M, &N);
-  printf(PROG ": %s on harts 0 and 1, TE=%lu M=%lu N=%lu K=%lu, each hart's operands and C in %s\n",
+  printf(PROG ": %s on harts 0 and 1, TE=%lu M=%lu N=%lu K=%lu, each hart's operands and C in %s" B_NAME "\n",
          KERNEL_NAME, te, M, N, K, MEM_NAME);
   if (te > MAX_TE || te != read_csr(vlenb)) {
     printf(PROG ": TE %lu needs MAX_TE >= TE and TE = VLEN/8 (%lu)\n", te, read_csr(vlenb));
