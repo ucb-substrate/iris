@@ -24,7 +24,7 @@ Both links are chiplet-router ports with 16 lanes (`src/Iris.scala`). Their
 | PhyTest and lane registers (`UcieTLRegs`, PHY test clock) | `0x200000`–`0x203BFF` | `0x220000`–`0x223BFF` |
 | Controller controls and UCIe spec registers (`UcieController`, TX sideband clock) | `0x203C00`–`0x20BFFF` | `0x223C00`–`0x22BFFF` |
 | Clock and reset registers (`UcieClkRegs`, chip clock) | `0x210000`–`0x210FFF` | `0x230000`–`0x230FFF` |
-| Raw overrides of the analog macro pins (`UcieAnalogRegs`, chip clock; ucie guide section 6.10) | `0x211000`–`0x211FFF` | `0x231000`–`0x231FFF` |
+| Raw overrides of the analog macro pins (`UcieAnalogRegs`, chip clock; ucie guide section 6.11) | `0x211000`–`0x211FFF` | `0x231000`–`0x231FFF` |
 | Module (`moduleId`) | `UcieTL` (0) | `UcieTL_1` (1) |
 
 Everything outside these windows is unmapped, including `0x20C000`–`0x20FFFF`, `0x212000`–`0x21FFFF`, `0x22C000`–`0x22FFFF` and `0x232000` up.
@@ -235,8 +235,10 @@ track and the forwarded clock have their own bumps.
     flow replaces the analog ones with the macros.
   - `digitalBypassClk`, `sidebandBypassClk` and `refClk` have no ESD cell in the UCIe RTL.
     Confirm the pad ring provides one.
-  - Confirm with analog what termination `zen` = 1 with `zctl` = 0 gives (`phytest_bringup.md`
-    step 4).
+  - Confirm on the part that `UCIE_RX_VREF_TERMINATED` (about 0xC0) sits in the middle of the
+    terminated eye, the clock receiver's (`rxctl_18`) included. A higher `VREF` is a lower
+    threshold. In the models every termination leg on is about 42 ohm; confirm that too
+    (`phytest_bringup.md` section 6.8).
 
 ---
 
