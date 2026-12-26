@@ -14,7 +14,8 @@ Paths are from the repository root. `ucie/...` is the UCIe submodule.
 ## 1. The two links
 
 Both links are chiplet-router ports with 16 lanes (`src/Iris.scala`). Their
-`UcieTLParams` differ only in `address` and `moduleId`.
+`UcieTLParams` differ in `address` and `moduleId`, and in their extras: link 0 has the PSIJ tracker
+(lane 4) and ZQ calibration, link 1 the PSIJ trainer PLL.
 
 | | Link 0 | Link 1 |
 |---|---|---|
@@ -150,9 +151,8 @@ Each `c2c_uciek` has two parts:
   `rxTrack`, `rxClkP`, `rxClkN`, `sbTxClk`, `sbTxData`, `sbRxClk`, `sbRxData`, plus the four clock
   inputs of section 3.
 - `debug`: the observation outputs `mux0` and `mux1`, each watching any of sixteen clocks and data
-  taps through its own 16:1 mux (`UCIE_DEBUG_MUX_SEL`), and `txData`, the TX debug lane. The two
-  mux bumps' drivers have no enable, so each always drives what its mux picks. `txData` is off
-  until software turns on the lane's driver.
+  taps through its own 16:1 mux (`UCIE_DEBUG_MUX_SEL`). The mux bumps' drivers have no enable, so
+  each always drives what its mux picks.
 
 Chisel flattens the names with underscores, for example `c2c_ucie0_phy_bypassClk`.
 
@@ -221,13 +221,13 @@ track and the forwarded clock have their own bumps.
   7. Run the on-chip loopback lane.
   8. Run the mainband LFSR, after an injected error has shown the counters count.
   9. Check the sideband with the sideband tester (`phytest_bringup.md` step 10).
-  10. Run gated-clock bursts at the UCIe controller's postamble (step 11).
+  10. Run gated-clock bursts with three packets of postamble (step 11).
   11. Hand the link to the UCIe controller (step 12): `setup_ucie_digital`, on a link looped back
       onto itself or between two chips. It runs no PhyTest exchange with the partner, so the two
       chips' software needn't be in step.
 - **Lessons from Kodiak, the previous chip** (`phytest_bringup.md` steps 4-9). The generated
   helpers already apply them: no clock on the observation bumps during link tests (`setup_ucie`
-  leaves both muxes on select 0 and the TX debug lane's driver off), a distinct LFSR seed per lane
+  leaves both muxes on select 0), a distinct LFSR seed per lane
   (`seed_lfsrs`), and `run_lfsr` waiting until the packet count stops climbing. Kodiak's RX
   hand-over and vref settings don't apply: Iris's RX front end is different.
 - **Physical design and lab checks this page can't settle:**
@@ -250,7 +250,7 @@ what it read instead of stopping. The program exits nonzero if any check failed.
 
 | Program | Topology | What it covers |
 |---|---|---|
-| `phytest-loopback.c` | each link looped back onto itself (the single-chip harness, or a loopback board) | On both links: clock meters against the board clocks; LFSR run with distinct per-lane seeds; injected errors counted exactly once; `rxSelfSync` with every RX seed wrong; valid moved onto track at both ends; gated-clock bursts the UCIe way with two packets of postamble (`phytest_bringup.md` §8.3), parking alternately and always low, with the forwarded clock centred (`PT_CENTRED_DELAY_TAPS` and `PT_CENTRED_EDGE_SEL` in `phytest.h` on the harness, the trained code on silicon); no RX words while parked; manual pattern into the capture SRAM; error-triggered capture; `rxStartMode` immediate; track counters; the loopback lane and its FIFO flags; per-lane fixed and inverted sources; one injected error found by lane, UI and class; the observation bumps (on for that test only) and the TX debug lane; the sideband tester |
+| `phytest-loopback.c` | each link looped back onto itself (the single-chip harness, or a loopback board) | On both links: clock meters against the board clocks; LFSR run with distinct per-lane seeds; injected errors counted exactly once; `rxSelfSync` with every RX seed wrong; valid moved onto track at both ends; gated-clock bursts the UCIe way with the reset value's three packets of postamble (`phytest_bringup.md` §8.3), parking alternately and always low, with the forwarded clock centred (`PT_CENTRED_DELAY_TAPS` and `PT_CENTRED_EDGE_SEL` in `phytest.h` on the harness, the trained code on silicon); no RX words while parked; manual pattern into the capture SRAM; error-triggered capture; `rxStartMode` immediate; track counters; the loopback lane and its FIFO flags; per-lane fixed and inverted sources; one injected error found by lane, UI and class; the observation bumps (on for that test only) and the TX debug lane; the sideband tester |
 | `phytest-clocks.c` | UCIe0 looped back | TX divider at /1, /2, /4 off the bypass pin; PHY test clock onto PLL8 /8, stopping the program (instead of hanging the bus) if a moved clock doesn't run; main clock onto PLL8 and PLL12; a PHY test clock too slow for the link, which must set both FIFO flags (below), and the recovery; TX queue capped at 8 words with the PHY test clock at twice the packet clock (at equal rates 8 runs dry and 10 holds); sideband clock onto PLL8 /10; every clock meter after every move, and no PLL lock lost |
 | `phytest-two-chip.c` | two chips, each one's UCIe1 wired to the other's UCIe0 (the two-chip ring, or two chips on a package) | an LFSR run each way; each RX hears only the TX wired to it; `rxManualCheck` scoring the partner's manual pattern against this chip's TX pattern SRAM, with one reference word deliberately wrong |
 
