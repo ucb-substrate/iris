@@ -10,11 +10,18 @@
 // step, its row and column scales are loaded into v24-v26 and given to the
 // accumulating tile pair with vtscale. Needs the MxScale OPU (IrisConfig
 // opuMxScale, the default).
+//
+// -DNO_SCALE: the same FP8 GEMM without the block scales (every scale 127, so
+// 2^0, and no vtscale), for Spike, which has no vtscale.
 
 #define PROG "multihart-vme-mxfp8-gemm"
 #define PK_MM_F3 "1"                                                    // sf.mm.e4.e4
 #define VME_MSETMTYPEI_MM "0x88407057 | (3 << 15)"                      // e8w4, altfmt 0: B e4m3
+#ifdef NO_SCALE
+#define KERNEL_NAME "fp8pk (vme_gemm_2x1 pk_u" STR(PK_U) " schedule, no block scales)"
+#else
 #define KERNEL_NAME "mxfp8pk (vme_gemm_2x1 pk_u" STR(PK_U) " schedule, vtscale)"
+#endif
 #include "multihart-vme.h"
 
 #define BLK 32                // k per MX scale block
@@ -74,7 +81,9 @@ block_pk(int pair, const uint8_t* apk, const uint8_t* b, const uint8_t* sa, cons
   pa += 2 * astep;
   pb += 8 * N;
   for (size_t j = 0; j < steps; j += 2) {
+#ifndef NO_SCALE
     if (!(j & 7)) pk_scales(pair, sa + (j / 8) * M + m0, sb + (j / 8) * N + n0, te);
+#endif
     if (j + 2 < steps) {
       if (pair) { PK_DO(PK_MM0("x16", "x24") PK_LD0 PK_SLOT_G); PK_DO(PK_MM1("x16", "x24") PK_LD1 PK_SLOT_G); }
       else      { PK_DO(PK_MM0("x0", "x8")   PK_LD0 PK_SLOT_G); PK_DO(PK_MM1("x0", "x8")   PK_LD1 PK_SLOT_G); }
@@ -101,6 +110,7 @@ static NOINLINE void vme_mxgemm_pk(uint32_t* c, const uint8_t* apk, const uint8_
     for (size_t n0 = 0; n0 < N; n0 += te, blk++) {
       if (blk & 1) block_pk(1, apk, b, sa, sb, m0, n0, M, N, K, te, g, &d);
       else         block_pk(0, apk, b, sa, sb, m0, n0, M, N, K, te, g, &d);
+      PROF_TICK();
       if (d.left) { vme_vsettnt_e32w1(te); drain2_rest(&d, N); cfg_mm(te); }
       drain2_start(&d, c + m0 * N + n0, 2 * (blk & 1), te, N);
     }
@@ -153,9 +163,15 @@ static void make_inputs(size_t M, size_t N, size_t K) {
     uint8_t* p = i < K * M ? &at[i] : &bm[i - K * M];
     for (int b = 0; b < 8; b++) p[b] = (uint8_t)(v >> (8 * b)) & 0xbf;
   }
+#ifdef NO_SCALE
+  for (size_t i = 0; i < (K / BLK) * M; i++) sa_in[i] = 127;
+  for (size_t i = 0; i < (K / BLK) * N; i++) sb_in[i] = 127;
+#else
   for (size_t i = 0; i < (K / BLK) * M; i++) sa_in[i] = 119 + xorshift64s(&rng) % 17;
   for (size_t i = 0; i < (K / BLK) * N; i++) sb_in[i] = 119 + xorshift64s(&rng) % 17;
+#endif
   for (size_t k = 0; k < K; k++) {
+    PROF_TICK();
     for (size_t m = 0; m < M; m++) a_ref[k * M + m] = e4m3_scaled(at[k * M + m], sa_in[(k / BLK) * M + m]);
     for (size_t n = 0; n < N; n++) b_ref[k * N + n] = e4m3_scaled(bm[k * N + n], sb_in[(k / BLK) * N + n]);
   }
@@ -198,6 +214,7 @@ static void check(unsigned h, size_t M, size_t N, size_t K, hart_result_t* r) {
   r->bcopy_bad = count_ne_u8(work[h].b, bm, K * N);
   for (size_t i = 0; i < work[h].rows; i++) {
     size_t m = work[h].r0 + i;
+    PROF_TICK();
     for (size_t j = 0, vl; j < N; j += vl) {
       vl = __riscv_vsetvl_e32m8(N - j);
       vfloat32m8_t acc = __riscv_vfmv_v_f_f32m8(0.0f, vl);

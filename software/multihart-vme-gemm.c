@@ -147,6 +147,7 @@ static NOINLINE void vme_gemm_pk(uint32_t* c, const uint8_t* apk, const uint8_t*
     for (size_t n0 = 0; n0 < N; n0 += te, blk++) {
       if (blk & 1) block_pk(1, pa, b, bd, n0, N, K, te, g, &cfg, &d);
       else         block_pk(0, pa, b, bd, n0, N, K, te, g, &cfg, &d);
+      PROF_TICK();
       if (d.left) { cfg_mv(&cfg, te); drain2_rest(&d, N); }
       drain2_start(&d, c + m0 * N + n0, 2 * (blk & 1), te, N);
     }
@@ -220,6 +221,7 @@ static void check(unsigned h, size_t M, size_t N, size_t K, hart_result_t* r) {
   r->bcopy_bad = count_ne_u8(work[h].b, bm, K * N);
   for (size_t i = 0; i < work[h].rows; i++) {
     size_t m = work[h].r0 + i;
+    PROF_TICK();
     for (size_t j = 0, vl; j < N; j += vl) {
       vl = __riscv_vsetvl_e32m8(N - j);
       vint32m8_t acc = __riscv_vle32_v_i32m8(c_bias + j, vl);

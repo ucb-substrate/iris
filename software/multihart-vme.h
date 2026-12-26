@@ -48,11 +48,22 @@
 // of both results against an RVV reference. Hart 2 (Rocket) parks in wfi, hart
 // 1 enters through __main(), and every wait is bounded.
 //
+// -DPROFILE, to find where a run stops: each hart records its phase (inputs,
+// setup, warm-up, timed, ...), the cycle it entered it and a count its loops
+// bump (the kernel per block, make_inputs per k, check per row). Hart 0 prints
+// each phase as it enters it. A waiting hart prints the other's record each
+// WATCHDOG_CYCLES it doesn't move, and gives up after TIMEOUT_CYCLES without
+// it moving (rather than TIMEOUT_CYCLES in all); hart 1 giving up on hart 0
+// ends the run (exit 3), so a hang reports where it is instead of running on.
+// Hart 0 prints hart 1's phases at the end. The per-block count is a store in
+// the timed call, so time without it.
+//
 // The including program defines PROG, KERNEL_NAME, PK_MM_F3 (sf.mm's funct3)
 // and VME_MSETMTYPEI_MM (sf.mm's matrix type), and the hooks declared below.
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <riscv-pk/encoding.h>
 #include <riscv_vector.h>
 #include "vme_gemm.h"
@@ -318,18 +329,74 @@ static volatile uint64_t shared_te LINE;
 static inline uint64_t cycles(void) { return read_csr(mcycle); }
 static inline void fence(void) { asm volatile("fence" ::: "memory"); }
 
-// Waits until *p == v (exact) or *p >= v; returns 0 after TIMEOUT_CYCLES
+#ifdef PROFILE
+#ifndef WATCHDOG_CYCLES
+#define WATCHDOG_CYCLES 1000000ull
+#endif
+enum { PH_INPUTS, PH_SETUP, PH_WARMUP, PH_TIMED, PH_COPY, PH_WAIT, PH_CHECK, PH_END };
+static const char* const ph_name[] = { "inputs", "setup", "warm-up", "timed", "copy", "wait for step", "check", "end" };
+typedef struct { volatile uint64_t cores, phase, arg, t, n; } LINE prof_t;
+static prof_t prof[NWORKERS];
+#define PROF_LOG 16
+static uint64_t prof_log[NWORKERS][PROF_LOG][4];   // cores, phase, arg, t
+static uint64_t prof_logged[NWORKERS];
+static volatile int print_lock;
+static void lock_print(void) { while (__atomic_exchange_n(&print_lock, 1, __ATOMIC_ACQUIRE)) ; }
+static void unlock_print(void) { __atomic_store_n(&print_lock, 0, __ATOMIC_RELEASE); }
+#define SAY(...) do { lock_print(); printf(__VA_ARGS__); unlock_print(); } while (0)
+static void say_prof(const char* who, unsigned h, uint64_t now) {
+  prof_t* p = &prof[h];
+  SAY("prof: %s: hart %u @%lu: %lu-core %s %lu, count %lu, %lu cycles in\n", who, h, now,
+      p->cores, p->phase < PH_END + 1 ? ph_name[p->phase] : "?", p->arg, p->n, now - p->t);
+}
+// Hart h enters `phase` (arg: its rows' r0, or the step it waits for)
+static void prof_enter(unsigned h, uint64_t phase, uint64_t arg) {
+  prof_t* p = &prof[h];
+  uint64_t t = cycles();
+  p->phase = phase; p->arg = arg; p->n = 0; p->t = t;
+  if (prof_logged[h] < PROF_LOG) {
+    uint64_t* e = prof_log[h][prof_logged[h]++];
+    e[0] = p->cores; e[1] = phase; e[2] = arg; e[3] = t;
+  }
+  if (h == 0) SAY("prof: hart 0 @%lu: %lu-core %s %lu\n", t, p->cores, ph_name[phase], arg);
+}
+#define PROF(h, phase, arg) prof_enter(h, phase, arg)
+#define PROF_CORES(h, c) (prof[h].cores = (c))
+#define PROF_TICK() (prof[read_csr(mhartid) & 1].n++)
+#else
+#define PROF(h, phase, arg) ((void)0)
+#define PROF_CORES(h, c) ((void)0)
+#define PROF_TICK() ((void)0)
+#endif
+
+// Waits until *p == v (exact) or *p >= v; returns 0 after TIMEOUT_CYCLES (with
+// PROFILE: TIMEOUT_CYCLES without the other hart moving)
 static int wait_for(volatile uint64_t* p, uint64_t v, int exact) {
   uint64_t t0 = cycles();
+#ifdef PROFILE
+  unsigned me = read_csr(mhartid) & 1;
+  prof_t* o = &prof[!me];
+  uint64_t lt = o->t, ln = o->n, moved = t0, said = t0;
+  while (exact ? *p != v : *p < v) {
+    uint64_t now = cycles();
+    if (o->t != lt || o->n != ln) { lt = o->t; ln = o->n; moved = said = now; }
+    else if (now - said > WATCHDOG_CYCLES) { said = now; say_prof(me ? "hart 1 waiting" : "hart 0 waiting", !me, now); }
+    if (now - moved > TIMEOUT_CYCLES) {
+      say_prof(me ? "hart 1 gave up" : "hart 0 gave up", !me, now);
+      return 0;
+    }
+  }
+#else
   while (exact ? *p != v : *p < v)
     if (cycles() - t0 > TIMEOUT_CYCLES) return 0;
+#endif
   fence();
   return 1;
 }
 
 static void post(uint64_t step) { fence(); ack = step; }                              // hart 1
-static int worker_sync(uint64_t step) { post(step); return wait_for(&go, GO_TAG | step, 1); }
-static int wait_worker(uint64_t step) { return wait_for(&ack, step, 0); }            // hart 0
+static int worker_sync(uint64_t step) { post(step); PROF(1, PH_WAIT, step); return wait_for(&go, GO_TAG | step, 1); }
+static int wait_worker(uint64_t step) { PROF(0, PH_WAIT, step); return wait_for(&ack, step, 0); }  // hart 0
 static void release(uint64_t step) { fence(); go = GO_TAG | step; }
 
 // mstatus bits 29-30, as saturn-vectors' benchmark crt.S sets them
@@ -347,7 +414,9 @@ static void sizes(size_t te, size_t* M, size_t* N) {
 
 // Sets up hart h's share and warms it up, then poisons its rows of C; returns them
 static uint32_t* prepare(unsigned h, size_t r0, size_t rows, size_t M, size_t N, size_t K, size_t te) {
+  PROF(h, PH_SETUP, r0);
   setup(h, r0, rows, M, N, K, te, 1);
+  PROF(h, PH_WARMUP, r0);
   uint32_t* c = run(h, N, K, te);
   fill_u32(c, 0xdeadbeef, rows * N);
   fence();
@@ -355,6 +424,7 @@ static uint32_t* prepare(unsigned h, size_t r0, size_t rows, size_t M, size_t N,
 }
 
 static uint64_t timed(unsigned h, size_t N, size_t K, size_t te) {
+  PROF(h, PH_TIMED, 0);
   uint64_t t0 = cycles();
   run(h, N, K, te);
   fence();
@@ -365,7 +435,14 @@ static uint64_t timed(unsigned h, size_t N, size_t K, size_t te) {
 static void worker(void) {
   hart_result_t* r = &result[1];
   enable_units();
-  if (!wait_for(&go, GO_TAG | STEP_START, 1)) return;   // hart 0 is gone
+  if (!wait_for(&go, GO_TAG | STEP_START, 1)) {         // hart 0 is gone
+#ifdef PROFILE
+    lock_print();                                        // ends the run, keeping the lock
+    exit(3);
+#endif
+    return;
+  }
+  PROF_CORES(1, 2);
   r->marchid = read_csr(marchid);
   size_t te = vme_vsettnt_e32w1((size_t)-1), M, N, K = K_DIM;
   r->te = te;
@@ -375,7 +452,9 @@ static void worker(void) {
   if (!worker_sync(STEP_RUN)) { r->fail = FAIL_TIMEOUT; post(STEP_CHECKED); return; }
   r->cycles = timed(1, N, K, te);
   post(STEP_DONE);
+  PROF(1, PH_CHECK, 0);
   check(1, M, N, K, r);
+  PROF(1, PH_END, 0);
   post(STEP_CHECKED);
 }
 
@@ -397,6 +476,8 @@ int main(void) {
     printf(PROG ": TE %lu needs MAX_TE >= TE and TE = VLEN/8 (%lu)\n", te, read_csr(vlenb));
     return 1;
   }
+  PROF_CORES(0, 1);
+  PROF(0, PH_INPUTS, 0);
   make_inputs(M, N, K);
   for (int h = 0; h < NWORKERS; h++) result[h] = (hart_result_t){ 0 };
   ack = 0;
@@ -416,10 +497,12 @@ int main(void) {
     size_t rows = M / passes, r0 = p * rows;
     uint32_t* c = prepare(0, r0, rows, M, N, K, te);
     single_cycles += timed(0, N, K, te);
+    PROF(0, PH_COPY, r0);
     copy_u8((uint8_t*)(c_single + r0 * N), (const uint8_t*)c, rows * N * sizeof(uint32_t));
   }
 
   // Two cores: hart 0 rows [0, M/2), hart 1 rows [M/2, M)
+  PROF_CORES(0, 2);
   result[0].marchid = read_csr(marchid);
   result[0].te = te;
   release(STEP_START);
@@ -433,9 +516,16 @@ int main(void) {
     ok = wait_worker(STEP_DONE);
     wall = cycles() - t_go;
   }
+  PROF(0, PH_CHECK, 0);
   check(0, M, N, K, &result[0]);
   if (ok) ok = wait_worker(STEP_CHECKED);
+  PROF(0, PH_END, 0);
   CHECK(ok, "hart 1 did not reach step %lu", ack + 1);
+#ifdef PROFILE
+  for (uint64_t i = 0; i < prof_logged[1] && i < PROF_LOG; i++)
+    printf("prof: hart 1 @%lu: %lu-core %s %lu\n", prof_log[1][i][3], prof_log[1][i][0],
+           ph_name[prof_log[1][i][1]], prof_log[1][i][2]);
+#endif
 
   uint64_t macs = (uint64_t)M * N * K, x100 = wall ? single_cycles * 100 / wall : 0;
   printf("one core  (hart 0, rows 0..%lu%s): %lu cycles, %lu MACs/cycle\n",
