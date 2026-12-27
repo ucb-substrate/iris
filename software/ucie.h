@@ -372,6 +372,8 @@
 #define UCIE_PSIJ_PLL_A 0x10418ULL
 #define UCIE_PSIJ_PLL_B 0x10420ULL
 #define UCIE_PSIJ_PLL_MON 0x10428ULL
+#define UCIE_PSIJ_TRACKER_REF_DIV_RST 0x10430ULL
+#define UCIE_PSIJ_TRACKER_REF_DIV_SEL 0x10438ULL
 #define UCIE_ZQ_CAL_START 0x10500ULL
 #define UCIE_ZQ_CAL_DONE 0x10508ULL
 #define UCIE_ZQ_CAL_SAT 0x10510ULL
@@ -454,8 +456,8 @@
 #define UCIE_DEFAULT_TRACK 0x55555555ULL
 #define UCIE_ENABLE_TX_CTL 0x3fffff000000000ULL
 #define UCIE_RX_TERMINATION 0x3fULL
-#define UCIE_RX_VREF_TERMINATED 0x50ULL
-#define UCIE_RX_VREF_UNTERMINATED 0x80ULL
+#define UCIE_RX_VREF_TERMINATED 0xc0ULL
+#define UCIE_RX_VREF_UNTERMINATED 0xa8ULL
 #define UCIE_PLL_LOCK_SAMPLES 0x10ULL
 #define UCIE_PLL_LOCK_STABLE_WINDOWS 0x30ULL
 #define UCIE_PLL_LOCK_WINDOWS 0x80ULL
@@ -466,7 +468,7 @@
 #define UCIE_PLL_STATE_RAILED_LOW 0x2ULL
 #define UCIE_PLL_STATE_RAILED_HIGH 0x3ULL
 #define UCIE_PLL_LOCK_RETRIES 0x10ULL
-#define UCIE_PSIJ_RESTARTS 0x40ULL
+#define UCIE_PSIJ_REF_PHASES 0x20ULL
 #define UCIE_PSIJ_CODE_READS 0x10ULL
 #define UCIE_DISABLE_TX_CTL 0xf000000000ULL
 #define UCIE_TX_CTL_DELAY_MASK 0xffffffffULL
@@ -512,6 +514,7 @@
 #define UCIE_TRAIN_LOCAL_STEP 0x2ULL
 #define UCIE_TRAIN_VREF_CODES 0x10ULL
 #define UCIE_TRAIN_VREF_STEP 0x10ULL
+#define UCIE_TRAIN_VREF_TOP 0xffULL
 #define UCIE_SCREEN_CLEAN 0x0ULL
 #define UCIE_SCREEN_SLIPPED 0x1ULL
 #define UCIE_SCREEN_MISSTART 0x2ULL
@@ -612,10 +615,14 @@ static inline void wait_tx_gate(uintptr_t base) {
   }
 }
 static inline void set_rate_cfg(uintptr_t base, uint64_t rate, uint64_t main_sel, uint64_t tx_div, uint64_t pll_en) {
-  reg_write64(base + UCIE_RATE_CFG + rate * UCIE_RATE_CFG_WIDTH, ((main_sel << UCIE_RATE_CFG_MAIN_CLK_SEL_LSB) | (tx_div << UCIE_RATE_CFG_TX_CLK_DIV_LSB) | pll_en));
+  uint64_t v;
+  v = reg_read64(base + UCIE_RATE_CFG + rate * UCIE_RATE_CFG_WIDTH);
+  reg_write64(base + UCIE_RATE_CFG + rate * UCIE_RATE_CFG_WIDTH, (v & UCIE_RATE_CFG_RX_TERM_CODE_MASK) | (((main_sel << UCIE_RATE_CFG_MAIN_CLK_SEL_LSB) | (tx_div << UCIE_RATE_CFG_TX_CLK_DIV_LSB) | pll_en) & ~UCIE_RATE_CFG_RX_TERM_CODE_MASK));
 }
 static inline void set_rate_cfg_with_phase(uintptr_t base, uint64_t rate, uint64_t main_sel, uint64_t tx_div, uint64_t pll_en, uint64_t tx_phase, uint64_t delay_taps, uint64_t edge_sel) {
-  reg_write64(base + UCIE_RATE_CFG + rate * UCIE_RATE_CFG_WIDTH, ((tx_phase << UCIE_RATE_CFG_TX_CLK_PHASE_LSB) | (delay_taps << UCIE_RATE_CFG_DELAY_TAPS_LSB) | (edge_sel << UCIE_RATE_CFG_CLK_GATE_EDGE_SEL_LSB) | (main_sel << UCIE_RATE_CFG_MAIN_CLK_SEL_LSB) | (tx_div << UCIE_RATE_CFG_TX_CLK_DIV_LSB) | pll_en));
+  uint64_t v;
+  v = reg_read64(base + UCIE_RATE_CFG + rate * UCIE_RATE_CFG_WIDTH);
+  reg_write64(base + UCIE_RATE_CFG + rate * UCIE_RATE_CFG_WIDTH, (v & UCIE_RATE_CFG_RX_TERM_CODE_MASK) | (((tx_phase << UCIE_RATE_CFG_TX_CLK_PHASE_LSB) | (delay_taps << UCIE_RATE_CFG_DELAY_TAPS_LSB) | (edge_sel << UCIE_RATE_CFG_CLK_GATE_EDGE_SEL_LSB) | (main_sel << UCIE_RATE_CFG_MAIN_CLK_SEL_LSB) | (tx_div << UCIE_RATE_CFG_TX_CLK_DIV_LSB) | pll_en) & ~UCIE_RATE_CFG_RX_TERM_CODE_MASK));
 }
 static inline void set_repair_clk_phase(uintptr_t base, uint64_t en, uint64_t tx_phase, uint64_t delay_taps, uint64_t edge_sel) {
   reg_write64(base + UCIE_REPAIR_CLK_PHASE, ((en << UCIE_REPAIR_CLK_PHASE_EN_LSB) | (tx_phase << UCIE_REPAIR_CLK_PHASE_TX_CLK_PHASE_LSB) | (delay_taps << UCIE_REPAIR_CLK_PHASE_DELAY_TAPS_LSB) | edge_sel));
@@ -1002,7 +1009,7 @@ static inline void psij_bring_up(uintptr_t base, uint64_t lane, uint64_t gain) {
   uint64_t a;
   uint64_t b;
   uint64_t mid;
-  uint64_t tries;
+  uint64_t n;
   uint64_t found;
   uint64_t code;
   uint64_t ok;
@@ -1013,9 +1020,17 @@ static inline void psij_bring_up(uintptr_t base, uint64_t lane, uint64_t gain) {
   if (held == 0x0ULL) {
     reg_write64(base + UCIE_PSIJ_TRACKER_AUTO_EN, 0x0ULL);
     set_rx_delay(base, lane, 0x10ULL);
-    tries = 0x0ULL;
+    reg_write64(base + UCIE_PSIJ_TRACKER_REF_DIV_SEL, 0x0ULL);
+    reg_write64(base + UCIE_PSIJ_TRACKER_REF_DIV_RST, 0x1ULL);
+    reg_write64(base + UCIE_PSIJ_TRACKER_REF_DIV_RST, 0x0ULL);
     found = 0x0ULL;
-    for (int k = 0; k < 65; k++) {
+    for (int k = 0; k < 32; k++) {
+      n = k;
+      reg_write64(base + UCIE_PSIJ_TRACKER_REF_DIV_SEL, n ^ (n >> 0x1ULL));
+      // (wait 64 cycles — no-op in C)
+      for (int r = 0; r < 8; r++) {
+        em = reg_read64(base + UCIE_PSIJ_TRACKER_EARLY);
+      }
       reg_write64(base + UCIE_PSIJ_TRACKER_DELAY, 0x0ULL);
       // (wait 16 cycles — no-op in C)
       {
@@ -1044,24 +1059,9 @@ static inline void psij_bring_up(uintptr_t base, uint64_t lane, uint64_t gain) {
         found = 0x1ULL;
         break;
       }
-      if (k < 64) {
-        {
-          uint64_t sel0;
-          uint64_t div0;
-          sel0 = reg_read64(base + UCIE_RST_RAW_SEL);
-          div0 = reg_read64(base + UCIE_PHY_RST_RAW_DIVIDER);
-          reg_write64(base + UCIE_PHY_RST_RAW_DIVIDER, div0 & ~0x20ULL);
-          reg_write64(base + UCIE_RST_RAW_SEL, sel0 | 0x1ULL);
-          reg_write64(base + UCIE_PHY_RST_RAW_DIVIDER, div0 | 0x20ULL);
-          reg_write64(base + UCIE_PHY_RST_RAW_DIVIDER, div0 & ~0x20ULL);
-          reg_write64(base + UCIE_RST_RAW_SEL, sel0);
-          reg_write64(base + UCIE_PHY_RST_RAW_DIVIDER, div0);
-        }
-        tries = tries + 0x1ULL;
-      }
     }
     if (found == 0x0ULL) {
-      printf("psij_bring_up FAIL: no replica edge in reach after restarts %" PRIu64 "\n", (uint64_t)(tries));
+      printf("psij_bring_up FAIL: no replica edge in reach at any reference phase\n");
     }
     if (found != 0x0ULL) {
       a = 0x0ULL;
@@ -1107,10 +1107,10 @@ static inline void psij_bring_up(uintptr_t base, uint64_t lane, uint64_t gain) {
         }
       }
       if (ok) {
-        printf("psij_bring_up locked %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", (uint64_t)(tries), (uint64_t)(b), (uint64_t)(e0), (uint64_t)(code));
+        printf("psij_bring_up locked %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", (uint64_t)(n), (uint64_t)(b), (uint64_t)(e0), (uint64_t)(code));
       }
       if (ok == 0x0ULL) {
-        printf("psij_bring_up unsettled %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", (uint64_t)(tries), (uint64_t)(b), (uint64_t)(e0), (uint64_t)(code));
+        printf("psij_bring_up unsettled %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", (uint64_t)(n), (uint64_t)(b), (uint64_t)(e0), (uint64_t)(code));
       }
     }
   }
@@ -2116,6 +2116,7 @@ static inline void zq_apply(uintptr_t base, uint64_t res_on, uint64_t enp, uint6
     v = reg_read64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH);
     reg_write64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH, (v & ~UCIE_RATE_CFG_RX_TERM_CODE_MASK) | term);
   }
+  reg_write64(base + UCIE_RX_TERM_FROM_RATE_TABLE, 0x1ULL);
 }
 static inline void zq_manual_decide(uintptr_t base, uint64_t step, uint64_t code, uint64_t swap, uint64_t *up) {
   uint64_t v;
