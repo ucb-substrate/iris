@@ -923,6 +923,25 @@ class IrisSpec extends AnyFunSpec {
       Utils.assertLogContains(simLog, "multihart-vec-amo: all checks passed")
     }
 
+    it("should not lose a store when another hart reads its line, on the tapeout SBUS") {
+      // Hart 0 stores to a line it holds clean and writable, with loads queued
+      // behind the store, while hart 1 loads the line: the L2's probe reaches
+      // hart 0's data cache around the store's dirty-bit write, at a delay the
+      // program sweeps a cycle at a time. Shuttle's MSHR once let the probe in
+      // before that write, answered it as clean and dropped the store.
+      implicit val p = new IrisConfig(sim = true, noc = false)
+      val workDir = Utils.buildRoot / "Iris_should_not_lose_a_probed_store_tapeout_sbus"
+
+      val simLog = Utils.simulateTopWithBinaries(
+        workDir,
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/shuttle-store-probe.riscv"),
+        fast = true,
+        timeoutUs = 4000
+      )
+      Utils.assertLogContains(simLog, "shuttle-store-probe: all checks passed")
+    }
+
     it("should keep running with the clock dividers programmed") {
       // clock-div.riscv steps the uncore and per-tile dividers through /2, /3
       // and /7, one at a time and mixed; each hart measures its clock against

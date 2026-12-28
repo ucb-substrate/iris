@@ -10,10 +10,11 @@
 //      (set_main_clk_locked), then the rate table for every rate, then the
 //      ungate source to MMIO so a rate change during training waits on
 //      software's lock check.
-//   2. setup_ucie_digital_sw_trained(16 GT/s) on each link. Each call returns
-//      only once its link is up, and a link needs both of its ends brought up
-//      together, so chip 1 starts with ucie1 and chip 2 with ucie0 (the pair
-//      wired together), then each does its other link.
+//   2. setup_ucie_digital_sw_trained(16 GT/s) on each link, with the forwarded
+//      clock running throughout (UCIE_TX_CLK_DIRECT). A link needs both of its
+//      ends brought up together, so chip 1 starts with ucie1 and chip 2 with
+//      ucie0 (the pair wired together), then each does its other link. A chip
+//      whose partner starts late keeps serving the trainer until it does.
 //   3. Traffic through each router port in turn: this chip writes a pattern
 //      into the other chip's DRAM and scratchpad, reads it back, and raises a
 //      flag there; then it waits for the partner's flag and checks the
@@ -46,6 +47,10 @@
 #define N_WORDS 8
 #define FLAG_MAGIC 0xf1a9000000000000ULL
 #define WAIT_POLLS 200000
+// Times to wait again for a partner that starts late, each
+// UCIE_LINK_UP_POLL_TRIES reads (a few seconds). The controller retries for
+// some 12 s.
+#define LATE_WAITS 3
 
 // Inboxes the partner writes, one per router port, in DRAM and in the
 // scratchpad; and the partner's flags, in the scratchpad.
@@ -93,13 +98,26 @@ static int clocks_pll(uintptr_t base)
   return 0;
 }
 
+static int link_up(uintptr_t base)
+{
+  return (reg_read64(base + UCIE_RAW_FORMAT_ENABLE) >> 47) & 1;
+}
+
 static int train(uintptr_t base)
 {
   uint64_t t0 = rdcycle();
+  // MBINIT runs at PLL8 / 4, and the /4 dividers power up in one of four
+  // states. In one of them the first clock edge of each of MBINIT's bursts
+  // misses the burst at the fixed phase above, and every retry fails. With the
+  // clock running between bursts there is no first edge to miss.
+  reg_write64(base + UCIE_RST, 0);
+  reg_write64(base + UCIE_TX_CLK_DIRECT, 1);
   setup_ucie_digital_sw_trained(base, BRINGUP_RATE);
+  for (int i = 0; i < LATE_WAITS && !link_up(base); i++)
+    wait_link_training_sw(base, UCIE_LINK_UP_POLL_TRIES);
   uint64_t t1 = rdcycle();
   uint64_t status = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
-  int up = (status >> 47) & 1;
+  int up = link_up(base);
   printf("%s: %s after %lu cycles; LinkStatus %08lx, forwarded clock %d taps\n",
          link_name(base), up ? "up" : "NOT up", (unsigned long)(t1 - t0),
          (unsigned long)(status >> 32), __builtin_popcountll(reg_read64(base + UCIE_CLK_PHASE_SEL)));

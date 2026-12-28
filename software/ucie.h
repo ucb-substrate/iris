@@ -517,6 +517,7 @@
 #define UCIE_TRAIN_VREF_CODES 0x10ULL
 #define UCIE_TRAIN_VREF_STEP 0x10ULL
 #define UCIE_TRAIN_VREF_TOP 0xffULL
+#define UCIE_LINK_UP_POLL_TRIES 0x1000000ULL
 #define UCIE_SCREEN_CLEAN 0x0ULL
 #define UCIE_SCREEN_SLIPPED 0x1ULL
 #define UCIE_SCREEN_MISSTART 0x2ULL
@@ -784,6 +785,15 @@ static inline void seed_lfsrs(uintptr_t base) {
 }
 
 static inline void run_lfsr(uintptr_t base, uint64_t packets) {
+  {
+    uint64_t ck_pt;
+    uint64_t ck_div;
+    ck_pt = reg_read64(base + UCIE_CLK_METER_PHY_TEST);
+    ck_div = reg_read64(base + UCIE_CLK_METER_TX_DIV);
+    if (ck_pt * 0x20ULL <= ck_div * 0x21ULL) {
+      printf("phy_test_clock_slow run_lfsr %" PRIu64 " %" PRIu64 "\n", (uint64_t)(ck_pt), (uint64_t)(ck_div));
+    }
+  }
   reg_write64(base + UCIE_TEST_TARGET, UCIE_TEST_TARGET_MAINBAND);
   reg_write64(base + UCIE_TX_TEST_MODE, UCIE_TX_TEST_MODE_LFSR);
   reg_write64(base + UCIE_TX_DATA_MODE, UCIE_DATA_MODE_FINITE);
@@ -842,6 +852,15 @@ static inline void run_lfsr(uintptr_t base, uint64_t packets) {
 }
 
 static inline void rx_arm_lfsr(uintptr_t base, uint64_t packets) {
+  {
+    uint64_t ck_pt;
+    uint64_t ck_div;
+    ck_pt = reg_read64(base + UCIE_CLK_METER_PHY_TEST);
+    ck_div = reg_read64(base + UCIE_CLK_METER_RX_DIV);
+    if (ck_pt * 0x20ULL <= ck_div * 0x21ULL) {
+      printf("phy_test_clock_slow rx_arm_lfsr %" PRIu64 " %" PRIu64 "\n", (uint64_t)(ck_pt), (uint64_t)(ck_div));
+    }
+  }
   reg_write64(base + UCIE_TEST_TARGET, UCIE_TEST_TARGET_MAINBAND);
   reg_write64(base + UCIE_RX_DATA_MODE, (packets == 0x0ULL) ? UCIE_DATA_MODE_INFINITE : UCIE_DATA_MODE_FINITE);
   reg_write64(base + UCIE_RX_PACKETS_TO_RECEIVE, packets);
@@ -869,6 +888,15 @@ static inline void rx_arm_lfsr(uintptr_t base, uint64_t packets) {
   }
 }
 static inline void tx_send_lfsr(uintptr_t base, uint64_t packets) {
+  {
+    uint64_t ck_pt;
+    uint64_t ck_div;
+    ck_pt = reg_read64(base + UCIE_CLK_METER_PHY_TEST);
+    ck_div = reg_read64(base + UCIE_CLK_METER_TX_DIV);
+    if (ck_pt * 0x20ULL <= ck_div * 0x21ULL) {
+      printf("phy_test_clock_slow tx_send_lfsr %" PRIu64 " %" PRIu64 "\n", (uint64_t)(ck_pt), (uint64_t)(ck_div));
+    }
+  }
   reg_write64(base + UCIE_TEST_TARGET, UCIE_TEST_TARGET_MAINBAND);
   reg_write64(base + UCIE_TX_TEST_MODE, UCIE_TX_TEST_MODE_LFSR);
   reg_write64(base + UCIE_TX_DATA_MODE, (packets == 0x0ULL) ? UCIE_DATA_MODE_INFINITE : UCIE_DATA_MODE_FINITE);
@@ -943,6 +971,15 @@ static inline void rx_report_errors(uintptr_t base, uint64_t tag) {
     }
   }
   reg_write64(base + UCIE_RX_PAUSE_COUNTERS, 0x0ULL);
+}
+static inline void tx_report(uintptr_t base, uint64_t tag) {
+  {
+    uint64_t sent;
+    uint64_t unf;
+    sent = reg_read64(base + UCIE_TX_PACKETS_SENT);
+    unf = reg_read64(base + UCIE_TX_TEST_FIFO_UNDERFLOW);
+    printf("tx_report %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", (uint64_t)(tag), (uint64_t)(sent), (uint64_t)(unf));
+  }
 }
 static inline uint64_t screen_class(uint64_t packets, uint64_t nominal, uint64_t early, uint64_t late, uint64_t autoSeeded) {
   uint64_t nbits;
@@ -1135,6 +1172,17 @@ static inline void gate_check_rx_arm(uintptr_t base, uint64_t packets) {
   rx_arm_lfsr(base, packets);
 }
 static inline void gate_check_tx_send(uintptr_t base, uint64_t packets, uint64_t gating) {
+  uint64_t unf0;
+  {
+    uint64_t ck_pt;
+    uint64_t ck_div;
+    ck_pt = reg_read64(base + UCIE_CLK_METER_PHY_TEST);
+    ck_div = reg_read64(base + UCIE_CLK_METER_TX_DIV);
+    if (ck_pt * 0x20ULL <= ck_div * 0x21ULL) {
+      printf("phy_test_clock_slow gate_check_tx_send %" PRIu64 " %" PRIu64 "\n", (uint64_t)(ck_pt), (uint64_t)(ck_div));
+    }
+  }
+  unf0 = reg_read64(base + UCIE_TX_TEST_FIFO_UNDERFLOW);
   reg_write64(base + UCIE_TEST_TARGET, UCIE_TEST_TARGET_MAINBAND);
   reg_write64(base + UCIE_TX_TEST_MODE, UCIE_TX_TEST_MODE_LFSR);
   reg_write64(base + UCIE_TX_DATA_MODE, UCIE_DATA_MODE_FINITE);
@@ -1159,6 +1207,10 @@ static inline void gate_check_tx_send(uintptr_t base, uint64_t packets, uint64_t
     }
     if (st != UCIE_TX_TEST_STATE_DONE) {
       printf("gate_check_tx_send: the TX never finished\n");
+    }
+    st = reg_read64(base + UCIE_TX_TEST_FIFO_UNDERFLOW);
+    if (st != 0x0ULL && unf0 == 0x0ULL) {
+      printf("gate_check_tx_send: the TX queue ran dry mid-run (PHY test clock too slow, or txQueueLimit too low)\n");
     }
   }
 }
@@ -1773,42 +1825,15 @@ static inline void set_tx_clk_park_low(uintptr_t base, uint64_t on) {
   }
 }
 
-static inline void setup_ucie_digital(uintptr_t base) {
-  reg_write64(base + UCIE_RST, 0x0ULL);
-  set_clk_en(base, 0x0ULL);
-  set_rx_clk_en(base, 0x0ULL);
-  reset_dividers(base);
-  set_clk_en(base, 0x1ULL);
-  set_rx_clk_en(base, 0x1ULL);
-  for (int lane = 0; lane < 20; lane++) {
-    {
-      uint64_t tile;
-      tile = reg_read64(base + UCIE_TXCTL + lane * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
-      write_txctl(base, lane, UCIE_TXCTL_TILE_OFS, ((tile & UCIE_TX_CTL_DELAY_MASK) | (UCIE_ENABLE_TX_CTL & ~UCIE_TX_CTL_DELAY_MASK)));
-    }
-  }
-  for (int lane = 0; lane < 20; lane++) {
-    set_rx_termination(base, lane, UCIE_RX_TERMINATION);
-  }
-  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
-  reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
-  reset_datapath(base);
-  reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
-  reg_write64(base + UCIE_RETRY_TRAINING_AMT, 0x3ffULL);
-  {
-    uint64_t linkControl;
-    linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
-    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xffffffffULL) | 0x401ULL);
-  }
-  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
-  reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
-  reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
+static inline void wait_link_training(uintptr_t base, uint64_t polls) {
   {
     uint64_t linkStatus;
+    uint64_t w;
     uint64_t cfgBusy;
     uint64_t cfgSrc;
     linkStatus = 0x0ULL;
-    for (int w = 0; w < 16777216; w++) {
+    w = 0x0ULL;
+    while (w < polls) {
       linkStatus = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
       if ((linkStatus >> 0x2fULL) & 0x1ULL) {
         break;
@@ -1832,24 +1857,24 @@ static inline void setup_ucie_digital(uintptr_t base) {
           }
         }
         if (cfgSrc == UCIE_CLK_UNGATE_SRC_MMIO && cfgBusy != 0x0ULL) {
-          printf("setup_ucie_digital: a rate change waits on a PLL that never locked; giving up with the clock gate shut\n");
+          printf("wait_link_training: a rate change waits on a PLL that never locked; giving up with the clock gate shut\n");
           break;
         }
       }
+      w = w + 0x1ULL;
     }
     if (((linkStatus >> 0x2fULL) & 0x1ULL) == 0) {
-      printf("setup_ucie_digital: link training never brought the link up\n");
+      printf("wait_link_training: the link is not up; the controller may still be retrying, so call this again once the partner has started\n");
     }
   }
 }
 
-static inline void setup_ucie_digital_at_rate(uintptr_t base, uint64_t rate) {
+static inline void setup_ucie_digital(uintptr_t base) {
   reg_write64(base + UCIE_RST, 0x0ULL);
   set_clk_en(base, 0x0ULL);
   set_rx_clk_en(base, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x1ULL);
   reset_dividers(base);
-  set_clk_en(base, 0x1ULL);
-  set_rx_clk_en(base, 0x1ULL);
   for (int lane = 0; lane < 20; lane++) {
     {
       uint64_t tile;
@@ -1860,9 +1885,47 @@ static inline void setup_ucie_digital_at_rate(uintptr_t base, uint64_t rate) {
   for (int lane = 0; lane < 20; lane++) {
     set_rx_termination(base, lane, UCIE_RX_TERMINATION);
   }
+  reg_write64(base + UCIE_RX_TERM_FROM_RATE_TABLE, 0x0ULL);
   reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
   reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
   reset_datapath(base);
+  set_clk_en(base, 0x1ULL);
+  set_rx_clk_en(base, 0x1ULL);
+  reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
+  reg_write64(base + UCIE_RETRY_TRAINING_AMT, 0x3ffULL);
+  {
+    uint64_t linkControl;
+    linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xffffffffULL) | 0x401ULL);
+  }
+  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
+  reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
+  wait_link_training(base, UCIE_LINK_UP_POLL_TRIES);
+}
+
+static inline void setup_ucie_digital_at_rate(uintptr_t base, uint64_t rate) {
+  reg_write64(base + UCIE_RST, 0x0ULL);
+  set_clk_en(base, 0x0ULL);
+  set_rx_clk_en(base, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x1ULL);
+  reset_dividers(base);
+  for (int lane = 0; lane < 20; lane++) {
+    {
+      uint64_t tile;
+      tile = reg_read64(base + UCIE_TXCTL + lane * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
+      write_txctl(base, lane, UCIE_TXCTL_TILE_OFS, ((tile & UCIE_TX_CTL_DELAY_MASK) | (UCIE_ENABLE_TX_CTL & ~UCIE_TX_CTL_DELAY_MASK)));
+    }
+  }
+  for (int lane = 0; lane < 20; lane++) {
+    set_rx_termination(base, lane, UCIE_RX_TERMINATION);
+  }
+  reg_write64(base + UCIE_RX_TERM_FROM_RATE_TABLE, 0x0ULL);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
+  reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
+  reset_datapath(base);
+  set_clk_en(base, 0x1ULL);
+  set_rx_clk_en(base, 0x1ULL);
   reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
   reg_write64(base + UCIE_RETRY_TRAINING_AMT, 0x3ffULL);
   {
@@ -1883,44 +1946,7 @@ static inline void setup_ucie_digital_at_rate(uintptr_t base, uint64_t rate) {
   reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
   reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
   reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
-  {
-    uint64_t linkStatus;
-    uint64_t cfgBusy;
-    uint64_t cfgSrc;
-    linkStatus = 0x0ULL;
-    for (int w = 0; w < 16777216; w++) {
-      linkStatus = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
-      if ((linkStatus >> 0x2fULL) & 0x1ULL) {
-        break;
-      }
-      cfgBusy = reg_read64(base + UCIE_CLK_CFG_BUSY);
-      if (cfgBusy != 0x0ULL) {
-        cfgSrc = reg_read64(base + UCIE_CLK_CFG_UNGATE_SRC);
-        if (cfgSrc == UCIE_CLK_UNGATE_SRC_MMIO) {
-          cfgBusy = 0x1ULL;
-          for (int k = 0; k < 16; k++) {
-            pll_lock_ungate(base);
-            for (int u = 0; u < 64; u++) {
-              cfgBusy = reg_read64(base + UCIE_CLK_CFG_BUSY);
-              if (cfgBusy == 0x0ULL) {
-                break;
-              }
-            }
-            if (cfgBusy == 0x0ULL) {
-              break;
-            }
-          }
-        }
-        if (cfgSrc == UCIE_CLK_UNGATE_SRC_MMIO && cfgBusy != 0x0ULL) {
-          printf("setup_ucie_digital: a rate change waits on a PLL that never locked; giving up with the clock gate shut\n");
-          break;
-        }
-      }
-    }
-    if (((linkStatus >> 0x2fULL) & 0x1ULL) == 0) {
-      printf("setup_ucie_digital: link training never brought the link up\n");
-    }
-  }
+  wait_link_training(base, UCIE_LINK_UP_POLL_TRIES);
 }
 
 static inline void train_sw_center_tx(uintptr_t base, uint64_t substate) {
@@ -2014,51 +2040,10 @@ static inline void train_sw_center_tx(uintptr_t base, uint64_t substate) {
     }
   }
 }
-
-static inline void setup_ucie_digital_sw_trained(uintptr_t base, uint64_t rate) {
-  reg_write64(base + UCIE_RST, 0x0ULL);
-  set_clk_en(base, 0x0ULL);
-  set_rx_clk_en(base, 0x0ULL);
-  reset_dividers(base);
-  set_clk_en(base, 0x1ULL);
-  set_rx_clk_en(base, 0x1ULL);
-  for (int lane = 0; lane < 20; lane++) {
-    {
-      uint64_t tile;
-      tile = reg_read64(base + UCIE_TXCTL + lane * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
-      write_txctl(base, lane, UCIE_TXCTL_TILE_OFS, ((tile & UCIE_TX_CTL_DELAY_MASK) | (UCIE_ENABLE_TX_CTL & ~UCIE_TX_CTL_DELAY_MASK)));
-    }
-  }
-  for (int lane = 0; lane < 20; lane++) {
-    set_rx_termination(base, lane, UCIE_RX_TERMINATION);
-  }
-  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
-  reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
-  reset_datapath(base);
-  reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
-  reg_write64(base + UCIE_RETRY_TRAINING_AMT, 0x3ffULL);
-  {
-    uint64_t trainMode;
-    trainMode = reg_read64(base + UCIE_TRAIN_SW_JOBS_EN);
-    reg_write64(base + UCIE_TRAIN_SW_JOBS_EN, (trainMode & 0xffffffffULL) | 0x1ULL);
-  }
-  reg_write64(base + UCIE_CLK_PHASE_FROM_TABLE, 0x0ULL);
-  reg_write64(base + UCIE_CLK_PHASE_AUTO_APPLY, 0x1ULL);
-  {
-    uint64_t linkCap;
-    linkCap = reg_read64(base + UCIE_DVSEC_ID);
-    reg_write64(base + UCIE_DVSEC_ID, (linkCap & ~0xf000000000ULL) | (rate << 0x24ULL));
-  }
-  {
-    uint64_t linkControl;
-    linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
-    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xfffffc3fULL) | 0x401ULL | (rate << 0x6ULL));
-  }
-  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
-  reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
-  reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
+static inline void wait_link_training_sw(uintptr_t base, uint64_t polls) {
   {
     uint64_t linkStatus;
+    uint64_t w;
     uint64_t cfgBusy;
     uint64_t cfgSrc;
     uint64_t sts;
@@ -2069,7 +2054,8 @@ static inline void setup_ucie_digital_sw_trained(uintptr_t base, uint64_t rate) 
     linkStatus = 0x0ULL;
     lastSub = 0xffULL;
     handled = 0xffULL;
-    for (int w = 0; w < 16777216; w++) {
+    w = 0x0ULL;
+    while (w < polls) {
       linkStatus = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
       if ((linkStatus >> 0x2fULL) & 0x1ULL) {
         break;
@@ -2116,15 +2102,63 @@ static inline void setup_ucie_digital_sw_trained(uintptr_t base, uint64_t rate) 
           }
         }
         if (cfgSrc == UCIE_CLK_UNGATE_SRC_MMIO && cfgBusy != 0x0ULL) {
-          printf("setup_ucie_digital: a rate change waits on a PLL that never locked; giving up with the clock gate shut\n");
+          printf("wait_link_training_sw: a rate change waits on a PLL that never locked; giving up with the clock gate shut\n");
           break;
         }
       }
+      w = w + 0x1ULL;
     }
     if (((linkStatus >> 0x2fULL) & 0x1ULL) == 0) {
-      printf("setup_ucie_digital: link training never brought the link up\n");
+      printf("wait_link_training_sw: the link is not up; the controller may still be retrying, so call this again once the partner has started\n");
     }
   }
+}
+
+static inline void setup_ucie_digital_sw_trained(uintptr_t base, uint64_t rate) {
+  reg_write64(base + UCIE_RST, 0x0ULL);
+  set_clk_en(base, 0x0ULL);
+  set_rx_clk_en(base, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x1ULL);
+  reset_dividers(base);
+  for (int lane = 0; lane < 20; lane++) {
+    {
+      uint64_t tile;
+      tile = reg_read64(base + UCIE_TXCTL + lane * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
+      write_txctl(base, lane, UCIE_TXCTL_TILE_OFS, ((tile & UCIE_TX_CTL_DELAY_MASK) | (UCIE_ENABLE_TX_CTL & ~UCIE_TX_CTL_DELAY_MASK)));
+    }
+  }
+  for (int lane = 0; lane < 20; lane++) {
+    set_rx_termination(base, lane, UCIE_RX_TERMINATION);
+  }
+  reg_write64(base + UCIE_RX_TERM_FROM_RATE_TABLE, 0x0ULL);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
+  reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
+  reset_datapath(base);
+  set_clk_en(base, 0x1ULL);
+  set_rx_clk_en(base, 0x1ULL);
+  reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
+  reg_write64(base + UCIE_RETRY_TRAINING_AMT, 0x3ffULL);
+  {
+    uint64_t trainMode;
+    trainMode = reg_read64(base + UCIE_TRAIN_SW_JOBS_EN);
+    reg_write64(base + UCIE_TRAIN_SW_JOBS_EN, (trainMode & 0xffffffffULL) | 0x1ULL);
+  }
+  reg_write64(base + UCIE_CLK_PHASE_FROM_TABLE, 0x0ULL);
+  reg_write64(base + UCIE_CLK_PHASE_AUTO_APPLY, 0x1ULL);
+  {
+    uint64_t linkCap;
+    linkCap = reg_read64(base + UCIE_DVSEC_ID);
+    reg_write64(base + UCIE_DVSEC_ID, (linkCap & ~0xf000000000ULL) | (rate << 0x24ULL));
+  }
+  {
+    uint64_t linkControl;
+    linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xfffffc3fULL) | 0x401ULL | (rate << 0x6ULL));
+  }
+  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
+  reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
+  wait_link_training_sw(base, UCIE_LINK_UP_POLL_TRIES);
 }
 
 static inline void zq_wait(uintptr_t base, uint64_t reads) {
@@ -2323,6 +2357,175 @@ static inline void zq_calibrate_manual(uintptr_t base, uint64_t *sat, uint64_t *
   if ((x & ~s) != 0x0ULL) {
     printf("zq_calibrate_manual: codes too low for a fitted ZQ resistor (is one fitted?), bad steps and codes %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", (uint64_t)(x), (uint64_t)(term), (uint64_t)(((0x1ULL << pu) - 0x1ULL)), (uint64_t)(((0x1ULL << pd) - 0x1ULL)));
   }
+}
+
+static inline void setup_ucie_digital_zq(uintptr_t base, uint64_t res_on, uint64_t enp, uint64_t enn) {
+  uint64_t good;
+  uint64_t drive;
+  uint64_t term;
+  uint64_t v;
+  good = (zq_bad_steps(0x0ULL, res_on, enp, enn) == 0x0ULL) ? 0x1ULL : 0x0ULL;
+  if (good == 0x0ULL) {
+    printf("setup_ucie_digital: ZQ codes too low for a fitted resistor, so full strength and every termination leg\n");
+  }
+  drive = (good != 0x0ULL) ? (((enp << UCIE_TX_CTL_ENP_LSB) & UCIE_TX_CTL_ENP_MASK) | ((enn << UCIE_TX_CTL_ENN_LSB) & UCIE_TX_CTL_ENN_MASK)) : (UCIE_ENABLE_TX_CTL & (UCIE_TX_CTL_ENP_MASK | UCIE_TX_CTL_ENN_MASK));
+  term = (good != 0x0ULL) ? res_on : UCIE_RX_TERMINATION;
+  reg_write64(base + UCIE_RST, 0x0ULL);
+  set_clk_en(base, 0x0ULL);
+  set_rx_clk_en(base, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x1ULL);
+  reset_dividers(base);
+  for (int lane = 0; lane < 20; lane++) {
+    {
+      uint64_t tile;
+      tile = reg_read64(base + UCIE_TXCTL + lane * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
+      write_txctl(base, lane, UCIE_TXCTL_TILE_OFS, ((tile & UCIE_TX_CTL_DELAY_MASK) | (((UCIE_ENABLE_TX_CTL & ~(UCIE_TX_CTL_ENP_MASK | UCIE_TX_CTL_ENN_MASK)) | drive) & ~UCIE_TX_CTL_DELAY_MASK)));
+    }
+  }
+  for (int lane = 0; lane < 20; lane++) {
+    set_rx_termination(base, lane, term);
+  }
+  for (int i = 0; i < 8; i++) {
+    v = reg_read64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH);
+    reg_write64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH, (v & ~UCIE_RATE_CFG_RX_TERM_CODE_MASK) | ((term << UCIE_RATE_CFG_RX_TERM_CODE_LSB) & UCIE_RATE_CFG_RX_TERM_CODE_MASK));
+  }
+  reg_write64(base + UCIE_RX_TERM_FROM_RATE_TABLE, good);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
+  reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
+  reset_datapath(base);
+  set_clk_en(base, 0x1ULL);
+  set_rx_clk_en(base, 0x1ULL);
+  reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
+  reg_write64(base + UCIE_RETRY_TRAINING_AMT, 0x3ffULL);
+  {
+    uint64_t linkControl;
+    linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xffffffffULL) | 0x401ULL);
+  }
+  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
+  reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
+  wait_link_training(base, UCIE_LINK_UP_POLL_TRIES);
+}
+
+static inline void setup_ucie_digital_at_rate_zq(uintptr_t base, uint64_t rate, uint64_t res_on, uint64_t enp, uint64_t enn) {
+  uint64_t good;
+  uint64_t drive;
+  uint64_t term;
+  uint64_t v;
+  good = (zq_bad_steps(0x0ULL, res_on, enp, enn) == 0x0ULL) ? 0x1ULL : 0x0ULL;
+  if (good == 0x0ULL) {
+    printf("setup_ucie_digital: ZQ codes too low for a fitted resistor, so full strength and every termination leg\n");
+  }
+  drive = (good != 0x0ULL) ? (((enp << UCIE_TX_CTL_ENP_LSB) & UCIE_TX_CTL_ENP_MASK) | ((enn << UCIE_TX_CTL_ENN_LSB) & UCIE_TX_CTL_ENN_MASK)) : (UCIE_ENABLE_TX_CTL & (UCIE_TX_CTL_ENP_MASK | UCIE_TX_CTL_ENN_MASK));
+  term = (good != 0x0ULL) ? res_on : UCIE_RX_TERMINATION;
+  reg_write64(base + UCIE_RST, 0x0ULL);
+  set_clk_en(base, 0x0ULL);
+  set_rx_clk_en(base, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x1ULL);
+  reset_dividers(base);
+  for (int lane = 0; lane < 20; lane++) {
+    {
+      uint64_t tile;
+      tile = reg_read64(base + UCIE_TXCTL + lane * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
+      write_txctl(base, lane, UCIE_TXCTL_TILE_OFS, ((tile & UCIE_TX_CTL_DELAY_MASK) | (((UCIE_ENABLE_TX_CTL & ~(UCIE_TX_CTL_ENP_MASK | UCIE_TX_CTL_ENN_MASK)) | drive) & ~UCIE_TX_CTL_DELAY_MASK)));
+    }
+  }
+  for (int lane = 0; lane < 20; lane++) {
+    set_rx_termination(base, lane, term);
+  }
+  for (int i = 0; i < 8; i++) {
+    v = reg_read64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH);
+    reg_write64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH, (v & ~UCIE_RATE_CFG_RX_TERM_CODE_MASK) | ((term << UCIE_RATE_CFG_RX_TERM_CODE_LSB) & UCIE_RATE_CFG_RX_TERM_CODE_MASK));
+  }
+  reg_write64(base + UCIE_RX_TERM_FROM_RATE_TABLE, good);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
+  reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
+  reset_datapath(base);
+  set_clk_en(base, 0x1ULL);
+  set_rx_clk_en(base, 0x1ULL);
+  reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
+  reg_write64(base + UCIE_RETRY_TRAINING_AMT, 0x3ffULL);
+  {
+    uint64_t trainMode;
+    trainMode = reg_read64(base + UCIE_TRAIN_SW_JOBS_EN);
+    reg_write64(base + UCIE_TRAIN_SW_JOBS_EN, (trainMode & 0xffffffffULL) | 0x8ULL);
+  }
+  {
+    uint64_t linkCap;
+    linkCap = reg_read64(base + UCIE_DVSEC_ID);
+    reg_write64(base + UCIE_DVSEC_ID, (linkCap & ~0xf000000000ULL) | (rate << 0x24ULL));
+  }
+  {
+    uint64_t linkControl;
+    linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xfffffc3fULL) | 0x401ULL | (rate << 0x6ULL));
+  }
+  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
+  reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
+  wait_link_training(base, UCIE_LINK_UP_POLL_TRIES);
+}
+
+static inline void setup_ucie_digital_sw_trained_zq(uintptr_t base, uint64_t rate, uint64_t res_on, uint64_t enp, uint64_t enn) {
+  uint64_t good;
+  uint64_t drive;
+  uint64_t term;
+  uint64_t v;
+  good = (zq_bad_steps(0x0ULL, res_on, enp, enn) == 0x0ULL) ? 0x1ULL : 0x0ULL;
+  if (good == 0x0ULL) {
+    printf("setup_ucie_digital: ZQ codes too low for a fitted resistor, so full strength and every termination leg\n");
+  }
+  drive = (good != 0x0ULL) ? (((enp << UCIE_TX_CTL_ENP_LSB) & UCIE_TX_CTL_ENP_MASK) | ((enn << UCIE_TX_CTL_ENN_LSB) & UCIE_TX_CTL_ENN_MASK)) : (UCIE_ENABLE_TX_CTL & (UCIE_TX_CTL_ENP_MASK | UCIE_TX_CTL_ENN_MASK));
+  term = (good != 0x0ULL) ? res_on : UCIE_RX_TERMINATION;
+  reg_write64(base + UCIE_RST, 0x0ULL);
+  set_clk_en(base, 0x0ULL);
+  set_rx_clk_en(base, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x1ULL);
+  reset_dividers(base);
+  for (int lane = 0; lane < 20; lane++) {
+    {
+      uint64_t tile;
+      tile = reg_read64(base + UCIE_TXCTL + lane * UCIE_TXCTL_WIDTH + UCIE_TXCTL_TILE_OFS);
+      write_txctl(base, lane, UCIE_TXCTL_TILE_OFS, ((tile & UCIE_TX_CTL_DELAY_MASK) | (((UCIE_ENABLE_TX_CTL & ~(UCIE_TX_CTL_ENP_MASK | UCIE_TX_CTL_ENN_MASK)) | drive) & ~UCIE_TX_CTL_DELAY_MASK)));
+    }
+  }
+  for (int lane = 0; lane < 20; lane++) {
+    set_rx_termination(base, lane, term);
+  }
+  for (int i = 0; i < 8; i++) {
+    v = reg_read64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH);
+    reg_write64(base + UCIE_RATE_CFG + i * UCIE_RATE_CFG_WIDTH, (v & ~UCIE_RATE_CFG_RX_TERM_CODE_MASK) | ((term << UCIE_RATE_CFG_RX_TERM_CODE_LSB) & UCIE_RATE_CFG_RX_TERM_CODE_MASK));
+  }
+  reg_write64(base + UCIE_RX_TERM_FROM_RATE_TABLE, good);
+  reg_write64(base + UCIE_TX_CLK_POSTAMBLE, 0x30ULL);
+  reg_write64(base + UCIE_CONTROLLER_SEL, UCIE_CONTROLLER_SEL_UCIE);
+  reset_datapath(base);
+  set_clk_en(base, 0x1ULL);
+  set_rx_clk_en(base, 0x1ULL);
+  reg_write64(base + UCIE_REPAIR_CLK_BYPASS, 0x1ULL);
+  reg_write64(base + UCIE_RETRY_TRAINING_AMT, 0x3ffULL);
+  {
+    uint64_t trainMode;
+    trainMode = reg_read64(base + UCIE_TRAIN_SW_JOBS_EN);
+    reg_write64(base + UCIE_TRAIN_SW_JOBS_EN, (trainMode & 0xffffffffULL) | 0x1ULL);
+  }
+  reg_write64(base + UCIE_CLK_PHASE_FROM_TABLE, 0x0ULL);
+  reg_write64(base + UCIE_CLK_PHASE_AUTO_APPLY, 0x1ULL);
+  {
+    uint64_t linkCap;
+    linkCap = reg_read64(base + UCIE_DVSEC_ID);
+    reg_write64(base + UCIE_DVSEC_ID, (linkCap & ~0xf000000000ULL) | (rate << 0x24ULL));
+  }
+  {
+    uint64_t linkControl;
+    linkControl = reg_read64(base + UCIE_RAW_FORMAT_ENABLE);
+    reg_write64(base + UCIE_RAW_FORMAT_ENABLE, (linkControl & 0xfffffc3fULL) | 0x401ULL | (rate << 0x6ULL));
+  }
+  reg_write64(base + UCIE_UNCORR_ERR_STATUS, 0x0ULL);
+  reg_write64(base + UCIE_CORR_ERR_MASK, 0x0ULL);
+  reg_write64(base + UCIE_CONTROLLER_RST, 0x0ULL);
+  wait_link_training_sw(base, UCIE_LINK_UP_POLL_TRIES);
 }
 
 #endif
