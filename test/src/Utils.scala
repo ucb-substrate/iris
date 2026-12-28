@@ -10,7 +10,9 @@ object Utils {
   val root = Path(
     Paths.get(sys.env("MILL_TEST_RESOURCE_DIR")).toAbsolutePath
   ) / os.up / os.up
-  val buildRoot = root / "build"
+  // IRIS_TEST_BUILD_ROOT: somewhere else for the work dirs, so two runs of
+  // one test can go at once.
+  val buildRoot = sys.env.get("IRIS_TEST_BUILD_ROOT").map(os.Path(_)).getOrElse(root / "build")
 
   def writeSourceFilesList(path: Path, sourceFiles: Seq[Path]) = {
     os.makeDir.all(path / os.up)

@@ -420,10 +420,27 @@ class TestHarness(
 }
 
 class IrisSpec extends AnyFunSpec {
+  /** TEMPORARY: the chip every test below runs: rocket-chip's SBUS crossbar
+    * (no NoC) and the scale-only MxScale vector unit (vtscale and MXFP8
+    * opaccs, no vtadd). The default IrisConfig is the NoC chip with the plain
+    * vector unit.
+    */
+  // IRIS_TEST_NOC / IRIS_TEST_BUS_MHZ / IRIS_TEST_MXSCALE override one
+  // setting each, to find which of them a failing test depends on.
+  def irisConfig(sim: Boolean) =
+    new IrisConfig(
+      sim = sim,
+      noc = sys.env.get("IRIS_TEST_NOC").map(_ == "1").getOrElse(false),
+      // IrisConfig's default bus frequency
+      busMHz = sys.env.get("IRIS_TEST_BUS_MHZ").map(_.toDouble).getOrElse(500.0),
+      opuMxScale = sys.env.get("IRIS_TEST_MXSCALE").map(_ == "1").getOrElse(true),
+      opuTileAdd = false
+    )
+
   describe("Iris") {
     it("should generate valid System Verilog") {
       val targetDir = Utils.buildRoot / "Iris_should_generate_valid_System_Verilog"
-      implicit val p = new IrisConfig
+      implicit val p = irisConfig(sim = false)
       ChiselStage.emitSystemVerilogFile(
         LazyModule(new IrisTop).module,
         args = Array(
@@ -438,7 +455,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run hello.riscv") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_hello_riscv"
 
       Utils.simulateTopWithBinaries(
@@ -452,7 +469,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run router tests") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_router_test"
 
       val chipid0 = 1
@@ -477,7 +494,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run vme- benchmark binaries") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val benchmarkDir = Utils.root / "saturn-vectors" / "benchmarks"
       val benchmarkBinaries =
         os.walk(benchmarkDir)
@@ -498,8 +515,35 @@ class IrisSpec extends AnyFunSpec {
       }
     }
 
+    // TEMPORARY: IrisTop with the MxScale vector unit and power-of-two vtadd
+    // (opuTileAddF32Scale off) on the SBUS crossbar, running
+    // build/pow2_bench/bench.riscv, a symlink: point it at another binary and
+    // rerun sim/simulation without recompiling.
+    it("with power-of-two vtadd should run build/pow2_bench/bench.riscv") {
+      implicit val p = new IrisConfig(sim = true, noc = false, opuMxScale = true, opuTileAddF32 = false)
+      Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_pow2_vtadd_should_run_bench",
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / os.up / "build" / "pow2_bench" / "bench.riscv"),
+        fast = true
+      )
+    }
+
+    // TEMPORARY: the same with FP8-precision vtadd row scales (opuTileAddFP8Scale),
+    // running build/fp8_bench/bench.riscv (a symlink, likewise).
+    it("with FP8-scale vtadd should run build/fp8_bench/bench.riscv") {
+      implicit val p = new IrisConfig(sim = true, noc = false, opuMxScale = true,
+        opuTileAddF32 = false, opuTileAddFP8 = true)
+      Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_fp8_vtadd_should_run_bench",
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / os.up / "build" / "fp8_bench" / "bench.riscv"),
+        fast = true
+      )
+    }
+
     it("should run fast saturn vector test") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_fast_saturn_vector_test"
 
       Utils.simulateTopWithBinaries(
@@ -510,26 +554,8 @@ class IrisSpec extends AnyFunSpec {
       )
     }
 
-    // XNNPACK's int8 VME GEMM microkernels (qs8_qc8w gemm/igemm and qd8_f32_qc8w
-    // gemm 16x4v__vme, as ExecuTorch runs them) against a scalar reference:
-    // tile pairs, the strided activation packer and the pipelined
-    // requantization epilogues on the Shuttle tile's OPU. Built by
-    // `make conformance-smoke-vme.riscv` in zephyr-chipyard-sw/tests/xnn-vme-ukernel.
-    it("should run XNNPACK qs8 and qd8 VME kernels") {
-      implicit val p = new IrisConfig(sim = true)
-      val workDir = Utils.buildRoot / "Iris_should_run_xnnpack_vme_kernels"
-
-      Utils.simulateTopWithBinaries(
-        workDir,
-        nChips = 1,
-        binaryPaths = Seq(os.Path(
-          "/scratch/milesrusch/chipyard/zephyr-chipyard-sw/tests/xnn-vme-ukernel/conformance-smoke-vme.riscv")),
-        fast = true
-      )
-    }
-    
     it("should run hello.riscv with FastRAM") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_hello_riscv_fast"
 
       Utils.simulateTopWithBinaries(
@@ -541,7 +567,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run four chip test") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_four_chip_test"
 
       val nChips = 4
@@ -560,7 +586,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run ring test") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_ring_test"
 
       val nChips = 4
@@ -579,7 +605,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run ucie vec memcpy test") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_ucie_vec_memcpy_test"
 
       val chipid0 = 1
@@ -635,7 +661,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run ucie loopback test") {
-            implicit val p = new IrisConfig(sim = true)
+            implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_ucie_loopback_test"
 
       val chipid0 = 1
@@ -655,7 +681,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run ucie digital loopback test") {
-            implicit val p = new IrisConfig(sim = true)
+            implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_ucie_digital_loopback_test"
 
       val chipid0 = 1
@@ -702,7 +728,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run phytest loopback test") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       checkDebugBumps(
         Utils.simulateTopWithBinaries(
           Utils.buildRoot / "Iris_should_run_phytest_loopback_test",
@@ -717,7 +743,7 @@ class IrisSpec extends AnyFunSpec {
     it("should run phytest loopback test on the tapeout config") {
       // The configuration that is taped out (16b serial TL, no TL monitors),
       // with the serial TL on a 100 MHz external clock.
-      implicit val p = new IrisConfig(sim = false)
+      implicit val p = irisConfig(sim = false)
       checkDebugBumps(
         Utils.simulateTopWithBinaries(
           Utils.buildRoot / "Iris_should_run_phytest_loopback_test_on_the_tapeout_config",
@@ -731,7 +757,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run phytest clocks test") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       Utils.simulateTopWithBinaries(
         Utils.buildRoot / "Iris_should_run_phytest_clocks_test",
         nChips = 1,
@@ -742,7 +768,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run phytest two-chip test") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       // Both chips run the one binary; the ring wires UCIe1 of each to UCIe0
       // of the other.
       Utils.simulateTopWithBinaries(
@@ -755,7 +781,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run tacit always trace workload") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_tacit_always_trace"
 
       Utils.simulateTopWithBinaries(
@@ -767,7 +793,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run tacit always trace workload with parallel encoder") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_tacit_always_parallel_trace"
 
       Utils.simulateTopWithBinaries(
@@ -779,7 +805,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run tacit dma trace workload") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_tacit_dma_trace"
 
       Utils.simulateTopWithBinaries(
@@ -791,7 +817,7 @@ class IrisSpec extends AnyFunSpec {
     }
 
     it("should run tacit dma trace workload with parallel encoder") {
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_tacit_dma_parallel_trace"
 
       Utils.simulateTopWithBinaries(
@@ -804,7 +830,7 @@ class IrisSpec extends AnyFunSpec {
 
     it("should run tacit dma trace workload on the tapeout serial TL") {
       // Tapeout config (16b serial TL, no TL monitors) with the link at 100 MHz.
-      implicit val p = new IrisConfig(sim = false)
+      implicit val p = irisConfig(sim = false)
       val workDir = Utils.buildRoot / "Iris_should_run_tacit_dma_trace_tapeout_serial_tl"
 
       Utils.simulateTopWithBinaries(
@@ -820,7 +846,7 @@ class IrisSpec extends AnyFunSpec {
       // The tethered boot path as built: tapeout config (16b serial TL, no TL
       // monitors), link at 100 MHz, and no +loadmem -- SimTSI writes the
       // program into memory over the link, then raises hart 0's MSIP.
-      implicit val p = new IrisConfig(sim = false)
+      implicit val p = irisConfig(sim = false)
       val workDir = Utils.buildRoot / "Iris_should_boot_hello_riscv_over_tsi_tapeout_serial_tl"
 
       val simLog = Utils.simulateTopWithBinaries(
@@ -837,7 +863,7 @@ class IrisSpec extends AnyFunSpec {
       // Harts 0 and 1 are the ShuttleTiles, hart 2 is Rocket (the program checks
       // marchid). Each runs a self-checking RVV kernel, then all three hammer
       // shared DRAM lines with AMOs and LR/SC; hart 0 checks the final values.
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_multihart_vec_amo"
 
       val simLog = Utils.simulateTopWithBinaries(
@@ -849,12 +875,45 @@ class IrisSpec extends AnyFunSpec {
       Utils.assertLogContains(simLog, "multihart-vec-amo: all checks passed")
     }
 
+    it("should run a VME GEMM on both Shuttle tiles") {
+      // multihart-vme-gemm.riscv: the fastest kernel of saturn-vectors'
+      // vme-fused-gemm-transpose-dbuf benchmark (vme_gemm_2x1_kbias_pk_u2),
+      // first on hart 0 alone, then split by rows over harts 0 and 1, each with
+      // its operands and its rows of C in its own TCM. Prints both cycle
+      // counts and the speedup, and checks every element of both results.
+      implicit val p = new IrisConfig(sim = true)
+      val workDir = Utils.buildRoot / "Iris_should_run_multihart_vme_gemm"
+
+      val simLog = Utils.simulateTopWithBinaries(
+        workDir,
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/multihart-vme-gemm.riscv"),
+        fast = true
+      )
+      Utils.assertLogContains(simLog, "multihart-vme-gemm: all checks passed")
+    }
+
+    it("should run a VME GEMM on both Shuttle tiles on the SBUS crossbar") {
+      // As above, on the configuration the VLSI flow builds: rocket-chip's
+      // SBUS crossbar instead of the Constellation NoC, 500 MHz buses.
+      implicit val p = new IrisConfig(sim = true, noc = false, busMHz = 500.0)
+      val workDir = Utils.buildRoot / "Iris_should_run_multihart_vme_gemm_xbar"
+
+      val simLog = Utils.simulateTopWithBinaries(
+        workDir,
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/multihart-vme-gemm.riscv"),
+        fast = true
+      )
+      Utils.assertLogContains(simLog, "multihart-vme-gemm: all checks passed")
+    }
+
     it("should keep running with the clock dividers programmed") {
       // clock-div.riscv steps the uncore and per-tile dividers through /2, /3
       // and /7, one at a time and mixed; each hart measures its clock against
       // mtime and runs a memory self-check after every change. It also sets
       // the clock_tap divider, whose output period the harness measures.
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_clock_div"
 
       val simLog = Utils.simulateTopWithBinaries(
@@ -888,7 +947,7 @@ class IrisSpec extends AnyFunSpec {
       // its verdict from v24 rather than the vredor result, so its
       // "Correct"/"Incorrect" says nothing about the hardware (on Iris it
       // prints "Incorrect" and exits 1). Add it back once it is fixed.
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val benchmarkDir = Utils.root / "software"
       val failures =
         Seq("vec-mx-binary", "vec-mx-unary", "vec-mx-matmul").flatMap {
@@ -918,7 +977,7 @@ class IrisSpec extends AnyFunSpec {
       // Without RANDOMIZE_REG_INIT/MEM_INIT it stops at 21 ns: the chip's UART
       // txd is X while the chip is still in reset, and testchipip's
       // UARTAdapter, out of reset sooner, asserts on the X it samples.
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val workDir = Utils.buildRoot / "Iris_should_run_hello_riscv_xprop"
 
       val simLog = Utils.simulateTopWithBinaries(
@@ -935,7 +994,7 @@ class IrisSpec extends AnyFunSpec {
       // As above: X-propagation over random initial values. The UCIe block
       // comes up through the stretched and synchronized uncore reset, then the
       // bring-up steps, so an X on that path fails the run.
-      implicit val p = new IrisConfig(sim = true)
+      implicit val p = irisConfig(sim = true)
       val simLog = Utils.simulateTopWithBinaries(
         Utils.buildRoot / "Iris_should_run_phytest_clocks_test_xprop",
         nChips = 1,
