@@ -13,6 +13,11 @@
 //
 // -DNO_SCALE: the same FP8 GEMM without the block scales (every scale 127, so
 // 2^0, and no vtscale), for Spike, which has no vtscale.
+//
+// -DNO_REF_ARRAYS: no FP32 reference arrays; check() rebuilds each hart's rows
+// of the reference as it goes, bit for bit the same. 1.9 MB of static data at
+// 128x192x1120 drops to 571 KB, and RTL runs skip most of make_inputs (8M
+// cycles at 128x128x1024). Passes at 128x128x{1024,1376} and 128x192x1120.
 
 #define PROG "multihart-vme-mxfp8-gemm"
 #define PK_MM_F3 "1"                                                    // sf.mm.e4.e4
@@ -127,8 +132,16 @@ static uint8_t at[K_DIM * MAX_M] LINE;              // A^T, e4m3: at[k*M + m]
 static uint8_t bm[K_DIM * MAX_N] LINE;              // B, e4m3:   bm[k*N + n]
 static uint8_t sa_in[(K_DIM / BLK) * MAX_M] LINE;   // e8m0:      sa_in[(k/32)*M + m]
 static uint8_t sb_in[(K_DIM / BLK) * MAX_N] LINE;   //            sb_in[(k/32)*N + n]
+#ifdef NO_REF_ARRAYS
+// -DNO_REF_ARRAYS: no FP32 copies of the scaled operands (1.4 MB at
+// 128x192x1120); check() scales them as it goes, into each hart's rows of C
+// and one row of B
+static float acc_rows[NWORKERS][(MAX_M / NWORKERS) * MAX_N] LINE;
+static float b_row[NWORKERS][MAX_N] LINE;
+#else
 static float a_ref[K_DIM * MAX_M] LINE;             // the scaled operands, FP32
 static float b_ref[K_DIM * MAX_N] LINE;
+#endif
 
 static struct {
   uint32_t* c;       // rows [r0, r0 + rows) of C
@@ -170,11 +183,13 @@ static void make_inputs(size_t M, size_t N, size_t K) {
   for (size_t i = 0; i < (K / BLK) * M; i++) sa_in[i] = 119 + xorshift64s(&rng) % 17;
   for (size_t i = 0; i < (K / BLK) * N; i++) sb_in[i] = 119 + xorshift64s(&rng) % 17;
 #endif
+#ifndef NO_REF_ARRAYS
   for (size_t k = 0; k < K; k++) {
     PROF_TICK();
     for (size_t m = 0; m < M; m++) a_ref[k * M + m] = e4m3_scaled(at[k * M + m], sa_in[(k / BLK) * M + m]);
     for (size_t n = 0; n < N; n++) b_ref[k * N + n] = e4m3_scaled(bm[k * N + n], sb_in[(k / BLK) * N + n]);
   }
+#endif
 }
 
 static size_t setup(unsigned h, size_t r0, size_t rows, size_t M, size_t N, size_t K, size_t te, int fill) {
@@ -212,6 +227,35 @@ static uint32_t* run(unsigned h, size_t N, size_t K, size_t te) {
 // RNE rounding per k) from the scaled operands; the hart's copy of B first
 static void check(unsigned h, size_t M, size_t N, size_t K, hart_result_t* r) {
   r->bcopy_bad = count_ne_u8(work[h].b, bm, K * N);
+#ifdef NO_REF_ARRAYS
+  // The same sums in the same k order, all of the hart's rows at once: per k,
+  // B's row scaled once, then each row's acc += a * that row (vfmacc.vf)
+  size_t rows = work[h].rows, r0 = work[h].r0;
+  float* acc = acc_rows[h];
+  float* br = b_row[h];
+  fill_u32((uint32_t*)acc, 0, rows * N);                    // +0.0f
+  for (size_t k = 0; k < K; k++) {
+    PROF_TICK();
+    for (size_t n = 0; n < N; n++) br[n] = e4m3_scaled(bm[k * N + n], sb_in[(k / BLK) * N + n]);
+    for (size_t i = 0; i < rows; i++) {
+      float a = e4m3_scaled(at[k * M + r0 + i], sa_in[(k / BLK) * M + r0 + i]);
+      for (size_t j = 0, vl; j < N; j += vl) {
+        vl = __riscv_vsetvl_e32m8(N - j);
+        vfloat32m8_t v = __riscv_vle32_v_f32m8(acc + i * N + j, vl);
+        __riscv_vse32_v_f32m8(acc + i * N + j, __riscv_vfmacc_vf_f32m8(v, a, __riscv_vle32_v_f32m8(br + j, vl), vl), vl);
+      }
+    }
+  }
+  for (size_t i = 0; i < rows; i++) {
+    size_t m = r0 + i;
+    for (size_t j = 0, vl; j < N; j += vl) {
+      vl = __riscv_vsetvl_e32m8(N - j);
+      vuint32m8_t want = __riscv_vle32_v_u32m8((const uint32_t*)acc + i * N + j, vl);
+      note(&r->dual, want, work[h].c + i * N + j, m, j, vl);
+      note(&r->single, want, c_single + m * N + j, m, j, vl);
+    }
+  }
+#else
   for (size_t i = 0; i < work[h].rows; i++) {
     size_t m = work[h].r0 + i;
     PROF_TICK();
@@ -225,4 +269,5 @@ static void check(unsigned h, size_t M, size_t N, size_t K, hart_result_t* r) {
       note(&r->single, want, c_single + m * N + j, m, j, vl);
     }
   }
+#endif
 }
