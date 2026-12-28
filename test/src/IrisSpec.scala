@@ -66,6 +66,38 @@ class ClockSourceAtFreqMHz(val freqMHz: Double)
   )
 }
 
+/** Low until `delayNs` of simulated time, then high: a board signal that comes
+  * on late, such as a bench clock source turned on after power-up or a reset
+  * line released late.
+  */
+class DelayedHigh(delayNs: Double)
+    extends BlackBox(Map("DELAY_NS" -> DoubleParam(delayNs)))
+    with HasBlackBoxInline {
+  val io = IO(new Bundle { val out = Output(Bool()) })
+  setInline(
+    "DelayedHigh.v",
+    """module DelayedHigh #(parameter real DELAY_NS = 0.0) (output reg out);
+      |  timeunit 1ns/1ps;
+      |  initial begin
+      |    out = 1'b0;
+      |    #(DELAY_NS) out = 1'b1;
+      |  end
+      |endmodule
+      |""".stripMargin
+  )
+}
+
+/** When the board drives each clock bump of one UCIe link, in us from
+  * power-up: `Some(0)` from the start (the default), `Some(t)` from `t` on,
+  * `None` never (the bump is left undriven).
+  */
+case class UcieBumpClocks(
+    bypass: Option[Double] = Some(0),
+    digitalBypass: Option[Double] = Some(0),
+    sidebandBypass: Option[Double] = Some(0),
+    ref: Option[Double] = Some(0)
+)
+
 /** Counts transitions on a UCIe link's observation bumps and reports them at
   * the end of simulation. A test uses this to check that the bumps bring-up
   * probes with a scope are driven at the chip's pins. `txData` is reported
@@ -172,13 +204,24 @@ class SimTop(
     memTrafficMonitor: Boolean = false, // experiments only, see IrisExperiments.scala
     clockTapMonitor: Boolean = false,
     timeoutUs: Long = 1000000,
-    ltsmMonitor: Boolean = false
+    ltsmMonitor: Boolean = false,
+    bumpClocks: (Int, Int) => UcieBumpClocks = (_, _) => UcieBumpClocks(),
+    chipResetReleaseUs: Seq[Double] = Seq.empty
 )(implicit
     p: Parameters
 ) extends RawModule {
   val driver = Module(new TestDriver(timeoutUs))
   val harness = Module(
-    new TestHarness(nChips, binaryPaths, plusArgs, fast, serialTLFreqMHz, clockTapMonitor)
+    new TestHarness(
+      nChips,
+      binaryPaths,
+      plusArgs,
+      fast,
+      serialTLFreqMHz,
+      clockTapMonitor,
+      bumpClocks,
+      chipResetReleaseUs
+    )
   )
   if (memTrafficMonitor) Module(new MemTrafficMonitor)
   if (ltsmMonitor) {
@@ -250,6 +293,13 @@ class TestDriver(timeoutUs: Long)
   * @param clockTapMonitor
   *   attach a [[ClockPeriodMonitor]] to each chip's `clock_tap` output, which
   *   is otherwise left unconnected.
+  * @param bumpClocks
+  *   when the board drives each UCIe link's clock bumps, by (chip, link).
+  * @param chipResetReleaseUs
+  *   per chip, how long after the harness reset the chip's `reset` pin is
+  *   released, in us. The host side (TSI, memory, JTAG, UART) leaves reset at
+  *   the harness reset, as a bench host that is up before the chip. Empty or
+  *   0 releases the chip with the host.
   */
 class TestHarness(
     nChips: Int,
@@ -257,7 +307,9 @@ class TestHarness(
     plusArgs: Seq[Seq[String]] = Seq.empty,
     fast: Boolean = false,
     serialTLFreqMHz: Option[Double] = None,
-    clockTapMonitor: Boolean = false
+    clockTapMonitor: Boolean = false,
+    bumpClocks: (Int, Int) => UcieBumpClocks = (_, _) => UcieBumpClocks(),
+    chipResetReleaseUs: Seq[Double] = Seq.empty
 )(implicit
     p: Parameters
 ) extends RawModule {
@@ -289,11 +341,15 @@ class TestHarness(
 
   val digitalFreqMHz = 500
   val digitalClock = freeRunningClock(digitalFreqMHz)
-  val ucieBypassClock = freeRunningClock(8000)
-  val ucieDigitalBypassClock = freeRunningClock(500) // previously was 800
-  val ucieSidebandBypassClock = freeRunningClock(800)
+  val ucieBypassMHz = 8000
+  val ucieDigitalBypassMHz = 500 // previously was 800
+  val ucieSidebandBypassMHz = 800
   // The clocking tile's PLL reference, as in the UCIe repo's own harness.
-  val ucieRefClock = freeRunningClock(100)
+  val ucieRefMHz = 100
+  val ucieBypassClock = freeRunningClock(ucieBypassMHz)
+  val ucieDigitalBypassClock = freeRunningClock(ucieDigitalBypassMHz)
+  val ucieSidebandBypassClock = freeRunningClock(ucieSidebandBypassMHz)
+  val ucieRefClock = freeRunningClock(ucieRefMHz)
   val serialTLClock = serialTLFreqMHz.map(freeRunningClock).getOrElse(digitalClock)
 
   implicit def view[A <: Data, B <: Data]
@@ -312,7 +368,13 @@ class TestHarness(
     val chiptop_lazy = LazyModule(new IrisTop)
     val chiptop = Module(chiptop_lazy.module)
     chiptop.io.clock := digitalClock
-    chiptop.io.reset := io.reset.asAsyncReset
+    val chipReset = chipResetReleaseUs.lift(chipId).filter(_ > 0) match {
+      case Some(us) =>
+        val released = Module(new DelayedHigh(us * 1000)).io.out
+        io.reset || !released
+      case None => io.reset
+    }
+    chiptop.io.reset := chipReset.asAsyncReset
 
     val div =
       (digitalFreqMHz.toDouble * 1000000 / chiptop.uart.c.initBaudRate.toDouble).toInt
@@ -378,10 +440,25 @@ class TestHarness(
     // The PHY bumps carry a single-ended mainband bypass clock; the PLL
     // reference pair and its RDAC bias are no longer bumps.
     Seq(chiptop.c2c_ucie0, chiptop.c2c_ucie1).zipWithIndex.foreach { case (ucie, i) =>
-      ucie.phy.bypassClk := ucieBypassClock
-      ucie.phy.digitalBypassClk := ucieDigitalBypassClock
-      ucie.phy.sidebandBypassClk := ucieSidebandBypassClock
-      ucie.phy.refClk := ucieRefClock
+      // A bump the board drives from power-up shares the harness's source;
+      // one that starts late gets its own, and an undriven one stays low.
+      def bumpClock(shared: Clock, freqMHz: Double, startUs: Option[Double]): Clock =
+        startUs match {
+          case Some(us) if us <= 0 => shared
+          case Some(us) =>
+            val source = Module(new ClockSourceAtFreqMHz(freqMHz))
+            source.io.power := Module(new DelayedHigh(us * 1000)).io.out
+            source.io.gate := false.B
+            source.io.clk
+          case None => false.B.asClock
+        }
+      val clocks = bumpClocks(chipId, i)
+      ucie.phy.bypassClk := bumpClock(ucieBypassClock, ucieBypassMHz, clocks.bypass)
+      ucie.phy.digitalBypassClk :=
+        bumpClock(ucieDigitalBypassClock, ucieDigitalBypassMHz, clocks.digitalBypass)
+      ucie.phy.sidebandBypassClk :=
+        bumpClock(ucieSidebandBypassClock, ucieSidebandBypassMHz, clocks.sidebandBypass)
+      ucie.phy.refClk := bumpClock(ucieRefClock, ucieRefMHz, clocks.ref)
       // The board's resistor on the ZQ bump, on the link with one. Not part
       // of the die-to-die wiring below.
       ucie.zq_cal_50ohm.foreach(_ := true.B)
@@ -965,6 +1042,179 @@ class IrisSpec extends AnyFunSpec {
         "chip0 clock_tap period 4.000 ns",
         "chip0 clock_tap period 6.000 ns",
         "chip0 clock_tap period 14.000 ns"
+      )
+    }
+
+    // Board-level clocking faults, on the SBUS that is taped out (`noc =
+    // false`), since what a stuck access blocks depends on the bus.
+
+    it("should report a UCIe access with no clock and finish it when the clock starts") {
+      // Link 0's clock bumps are undriven, except its PHY test bypass clock,
+      // which the board starts at 600 us, well after the program has seen
+      // the stuck reads (about 260 us in). ucie-dead-clock.riscv sees the
+      // stopped clock on the meters, then reads link 0's PhyTest window
+      // anyway. It checks which control-bus devices still answer and that
+      // link 0's chip-clock registers do not, then that everything completes
+      // once the clock starts: no chip reset needed.
+      implicit val p: Parameters = new IrisConfig(sim = true, noc = false)
+      val simLog = Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_should_report_a_ucie_access_with_no_clock",
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/ucie-dead-clock.riscv"),
+        fast = true,
+        timeoutUs = 1200,
+        bumpClocks = {
+          case (0, 0) => UcieBumpClocks(None, Some(600), None, None)
+          case _      => UcieBumpClocks()
+        }
+      )
+      Utils.assertLogContains(
+        simLog,
+        "dead-clock: hart 2's read of link 0's PhyTest window is stuck",
+        "dead-clock: all checks passed"
+      )
+    }
+
+    it("should hold a host read of a UCIe window with no clock until the clock starts") {
+      // The taped-out configuration, serial TL at 100 MHz. Before it starts
+      // the program, the host releases link 0's UCIE_RST and reads link 0's
+      // PhyTest window over TSI (`+init_read`). Run twice: with every clock
+      // bump driven, then with none driven but link 0's PHY test bypass
+      // clock, which the board starts at 400 us. Nothing times the read out:
+      // the second run waits for the clock, then carries on.
+      implicit val p: Parameters = new IrisConfig(sim = false, noc = false)
+      val startUs = 400
+      def run(tag: String, clocks: (Int, Int) => UcieBumpClocks): BigInt = {
+        val simLog = Utils.simulateTopWithBinaries(
+          Utils.buildRoot / s"Iris_should_hold_a_host_read_of_a_ucie_window$tag",
+          nChips = 1,
+          binaryPaths = Seq(Utils.root / "software/hello.riscv"),
+          plusArgs = Seq(Seq("+init_write=0x002100a0:0x0", "+init_read=0x00200128")),
+          fast = true,
+          serialTLFreqMHz = Some(100),
+          timeoutUs = 1500,
+          bumpClocks = clocks
+        )
+        Utils.assertLogContains(simLog, "Hello world chip")
+        // The host's report of its read; the cores' trace can come in between.
+        assert(
+          "(?s)Reading 200128 \\.\\.\\..*? got 0\\b".r
+            .findFirstIn(os.read(simLog / os.up / "simulation.out"))
+            .isDefined,
+          s"the host's read of link 0's PhyTest window did not return 0; see $simLog"
+        )
+        "finish at simulation time\\s+(\\d+)".r
+          .findFirstMatchIn(os.read(simLog))
+          .map(m => BigInt(m.group(1)))
+          .getOrElse(throw new AssertionError(s"no end time in $simLog"))
+      }
+      val startFs = BigInt(startUs) * 1000000000L
+      val clocked = run("_clocked", (_, _) => UcieBumpClocks())
+      val late = run(
+        "",
+        {
+          case (0, 0) => UcieBumpClocks(None, Some(startUs), None, None)
+          case _      => UcieBumpClocks(None, None, None, None)
+        }
+      )
+      assert(clocked < startFs, s"with every clock the run ended at $clocked fs, not before $startFs")
+      assert(late > startFs, s"with the clock late the run ended at $late fs, before it started")
+    }
+
+    it("should run PhyTest with no PLL reference clock") {
+      // phytest-norefclk.riscv. Link 0 has no refClk: one round of
+      // set_main_clk_locked's lock check must refuse PLL8, then PhyTest runs
+      // on the bypass clocks.
+      implicit val p: Parameters = new IrisConfig(sim = true, noc = false)
+      val simLog = Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_should_run_phytest_with_no_pll_reference",
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/phytest-norefclk.riscv"),
+        fast = true,
+        timeoutUs = 3000,
+        bumpClocks = {
+          case (0, 0) => UcieBumpClocks(ref = None)
+          case _      => UcieBumpClocks()
+        }
+      )
+      Utils.assertLogContains(
+        simLog,
+        "pll_lock unlocked: PLL8 code never moved (no reference clock?)",
+        "phytest-norefclk: all checks passed"
+      )
+    }
+
+    it("should recover tiles gated or divided to /256 without a reset") {
+      // clock-gate.riscv gates each tile, has Rocket gate itself, divides a
+      // tile and then the uncore by 256, and reads a gated tile's TCM, undoing
+      // each from another hart (a stand-in for the host). It also sets the
+      // clock tap divider to /256, which the harness measures.
+      implicit val p: Parameters = new IrisConfig(sim = true, noc = false)
+      val simLog = Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_should_recover_tiles_gated_or_divided",
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/clock-gate.riscv"),
+        fast = true,
+        clockTapMonitor = true,
+        timeoutUs = 1500
+      )
+      Utils.assertLogContains(
+        simLog,
+        "clock-gate: all checks passed",
+        "chip0 clock_tap period 512.000 ns",
+        "chip0 clock_tap period 2.000 ns"
+      )
+    }
+
+    it("should bring up two chips' UCIe links with one chip leaving reset 200 us late") {
+      // The two-chip Rocket bring-up on the tapeout SBUS, with chip 2's reset
+      // pin released 200 us after chip 1's and after both hosts: chip 2's
+      // host writes to it over serial TL before it is out of reset. Chip 1
+      // then starts training its link to chip 2 about 200 us before chip 2's
+      // program releases that link's UCIE_RST, so chip 1 waits in SBINIT on a
+      // partner whose link is held in reset.
+      implicit val p: Parameters = new IrisConfig(sim = true, noc = false)
+      val chipidReg = p(ChipletRoutingKey).get.routerParams.tableAddress + p(ChipletRoutingKey).get.routerParams.tableEntries * 32
+      val binary = Utils.root / "software/ucie-two-chip-bringup.riscv"
+      val simLog = Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_should_bring_up_two_chips_with_one_reset_late",
+        nChips = 2,
+        binaryPaths = Seq(binary, binary),
+        plusArgs = Seq(1, 2).map(id => Seq(f"+init_write=0x${chipidReg}%08x:0x${id}%08x")),
+        timeoutUs = 6000,
+        ltsmMonitor = true,
+        defines = Seq("RX_APERTURE_RANDOM"),
+        chipResetReleaseUs = Seq(0, 200)
+      )
+      Utils.assertLogContains(
+        simLog,
+        "chip 1: both links up, traffic clean through both ports",
+        "chip 2: both links up, traffic clean through both ports"
+      )
+    }
+
+    it("should bring up two chips' UCIe links with one chip in reset while the other trains") {
+      // As above, with chip 2's reset pin released at 1 ms, after chip 1 has
+      // entered SBINIT on its link to chip 2 (about 720 us): chip 1 sends
+      // SBINIT patterns to a chip in reset for about 300 us, then waits for
+      // it to come up, set its clocks and start training.
+      implicit val p: Parameters = new IrisConfig(sim = true, noc = false)
+      val chipidReg = p(ChipletRoutingKey).get.routerParams.tableAddress + p(ChipletRoutingKey).get.routerParams.tableEntries * 32
+      val binary = Utils.root / "software/ucie-two-chip-bringup.riscv"
+      val simLog = Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_should_bring_up_two_chips_with_one_in_reset",
+        nChips = 2,
+        binaryPaths = Seq(binary, binary),
+        plusArgs = Seq(1, 2).map(id => Seq(f"+init_write=0x${chipidReg}%08x:0x${id}%08x")),
+        timeoutUs = 6000,
+        ltsmMonitor = true,
+        defines = Seq("RX_APERTURE_RANDOM"),
+        chipResetReleaseUs = Seq(0, 1000)
+      )
+      Utils.assertLogContains(
+        simLog,
+        "chip 1: both links up, traffic clean through both ports",
+        "chip 2: both links up, traffic clean through both ports"
       )
     }
 
