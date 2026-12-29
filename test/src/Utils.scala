@@ -147,7 +147,13 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
       memTrafficMonitor: Boolean = false,
       clockTapMonitor: Boolean = false,
       xprop: Boolean = false,
+      // Extra simulation-only sources, file name -> contents.
+      extraSources: Map[String, String] = Map.empty,
+      digitalFreqMHz: Int = 500,
+      ucieBypassFreqMHz: Double = 8000,
       timeoutUs: Long = 1000000,
+      // Each chip's config, for chips built differently. Empty: all from `p`.
+      chipParams: Seq[Parameters] = Seq.empty,
       ltsmMonitor: Boolean = false,
       defines: Seq[String] = Seq.empty,
       bumpClocks: (Int, Int) => UcieBumpClocks = (_, _) => UcieBumpClocks(),
@@ -178,7 +184,10 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
         serialTLFreqMHz,
         memTrafficMonitor,
         clockTapMonitor,
+        digitalFreqMHz,
+        ucieBypassFreqMHz,
         timeoutUs,
+        chipParams,
         ltsmMonitor,
         bumpClocks,
         chipResetReleaseUs
@@ -190,6 +199,9 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
     )
     freechips.rocketchip.util.ElaborationArtefacts.files.foreach { case (extension, contents) =>
       os.write.over(artifactsDir / s"Iris.${extension}", contents ())
+    }
+    extraSources.foreach { case (name, contents) =>
+      os.write.over(sourceDir / name, contents)
     }
     val sourceFiles = getSourceFiles(sourceDir)
 

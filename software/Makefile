@@ -37,7 +37,7 @@ VEC_ARCHFLAGS = -march=rv64gcv_zfh_zvfh -mabi=$(ABI)
 CFLAGS  = -std=gnu99 -O2 -fno-common -fno-builtin-printf -Wall -specs=htif_nano.specs -Iinclude
 LDFLAGS = -specs=htif_nano.specs
 
-PROGRAMS = hello hello0 hello1 router router-miss ring-hello ucie-loopback ucie-digital-loopback tacit-always tacit-dma ucie-vec-memcpy multihart-vec-amo shuttle-store-probe rocket-vfp clock-div clock-gate ucie-dead-clock phytest-loopback phytest-clocks phytest-norefclk phytest-two-chip ucie-two-chip-bringup
+PROGRAMS = hello hello0 hello1 router router-miss ring-hello ucie-loopback ucie-digital-loopback tacit-always tacit-dma ucie-vec-memcpy multihart-vec-amo shuttle-store-probe rocket-vfp clock-div clock-gate ucie-dead-clock phytest-loopback phytest-clocks phytest-norefclk phytest-two-chip ucie-two-chip-bringup ucie-dma-axi
 
 .DEFAULT_GOAL := default
 

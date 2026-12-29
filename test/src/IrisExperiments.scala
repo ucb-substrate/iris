@@ -4,6 +4,8 @@ import chisel3._
 import org.chipsalliance.cde.config.{Config, Parameters}
 import org.scalatest.funspec.AnyFunSpec
 import freechips.rocketchip.subsystem._
+import testchipip.soc.ChipletRoutingKey
+import edu.berkeley.cs.uciedigital.tilelink.UcieTLParams
 
 // ============================================================================
 // EXPERIMENTS ONLY. Nothing in this file is part of the tapeout configuration.
@@ -31,6 +33,87 @@ class WithExperimentSmallL2(divisor: Int) extends Config((site, here, up) => {
 class WithExperimentL2OuterLatency(cycles: Int) extends Config((site, here, up) => {
   case InclusiveCacheKey => up(InclusiveCacheKey).copy(memCycles = cycles)
 })
+
+/** Turns on every UCIe link's latency monitor (ucie/docs/streaming-protocol.md). */
+class WithExperimentUcieLatencyMonitor extends Config((site, here, up) => {
+  case ChipletRoutingKey => up(ChipletRoutingKey).map(r => r.copy(ports = r.ports.map {
+    case UcieComplexPort(u) => UcieComplexPort(u.copy(latencyMonitor = true))
+    case u: UcieTLParams    => u.copy(latencyMonitor = true)
+    case other              => other
+  }))
+})
+
+/** Sim-only probes on each UCIe link's mainband async queues, bound into the
+  * UcieTL modules. Each keeps the enqueue time of every queued word and prints,
+  * per window, the words in and out, the occupancy range and the min/mean/max
+  * time a word spent in the queue (`ucie-q`); the low-rate chip-side queues
+  * also print every word (`ucie-qe`). Times are in ns. `slips` counts dequeues
+  * the probe had no enqueue for, e.g. around a reset. */
+object UcieQueueProbe {
+  // queue, prints every word, enqueue fire, dequeue fire
+  private val queues = Seq(
+    ("txAQ", true, "txAQ.io_enq_valid & txAQ.io_enq_ready", "txAQ.io_deq_valid & txAQ.io_deq_ready"),
+    ("txUcieFifo", false, "txUcieFifo.io_enq_valid & txUcieFifo.io_enq_ready", "txUcieFifo.io_deq_valid & txUcieFifo.io_deq_ready"),
+    // The PHY's RX queues are fed every cycle and always drained.
+    ("rxUcieFifo", false, "rxUcieFifo.io_enq_ready", "rxUcieFifo.io_deq_valid"),
+    ("rxAQ", true, "rxAQ.io_enq_valid & rxAQ.io_enq_ready", "rxAQ.io_deq_valid & rxAQ.io_deq_ready"),
+    ("txTlFifo", true, "txTlFifo.io_enq_valid & txTlFifo.io_enq_ready", "txTlFifo.io_deq_valid & txTlFifo.io_deq_ready"),
+    ("rxTlFifo", false, "rxTlFifo.io_enq_valid & rxTlFifo.io_enq_ready", "rxTlFifo.io_deq_valid")
+  )
+  private def binds(module: String): String = queues.map { case (q, each, enq, deq) =>
+    s"""bind $module UcieQueueProbe #(.EACH(${if (each) 1 else 0})) probe_$q (
+       |  .enq_clock($q.io_enq_clock), .enq_fire($enq),
+       |  .deq_clock($q.io_deq_clock), .deq_fire($deq),
+       |  .rst($q.io_enq_reset | $q.io_deq_reset));
+       |""".stripMargin
+  }.mkString
+
+  /** The probe and its binds into the links with the given module names. */
+  def sources(modules: Seq[String]): Map[String, String] = Map(
+    "UcieQueueProbe.sv" -> (
+      """module UcieQueueProbe #(parameter bit EACH = 0, parameter realtime WINDOW = 2000.0) (
+        |  input enq_clock, input enq_fire, input deq_clock, input deq_fire, input rst);
+        |  realtime q[$];
+        |  realtime t_enq, res, res_min = 0, res_max = 0, res_sum = 0, win_start = 0;
+        |  int unsigned n_enq = 0, n_deq = 0, occ_min = 0, occ_max = 0, slips = 0;
+        |  always @(posedge enq_clock) begin
+        |    if (rst) q.delete();
+        |    else if (enq_fire) begin
+        |      q.push_back($realtime);
+        |      n_enq++;
+        |      if (q.size() > occ_max) occ_max = q.size();
+        |    end
+        |  end
+        |  always @(posedge deq_clock) begin
+        |    if (rst) q.delete();
+        |    else if (deq_fire) begin
+        |      if (q.size() == 0) slips++;
+        |      else begin
+        |        t_enq = q.pop_front();
+        |        res = $realtime - t_enq;
+        |        if (n_deq == 0 || res < res_min) res_min = res;
+        |        if (n_deq == 0 || res > res_max) res_max = res;
+        |        res_sum += res;
+        |        n_deq++;
+        |        if (EACH) $display("ucie-qe %m %0.2f %0.2f", t_enq, $realtime);
+        |      end
+        |      if (q.size() < occ_min) occ_min = q.size();
+        |    end
+        |    if ($realtime - win_start >= WINDOW) begin
+        |      if (n_enq != 0 || n_deq != 0 || slips != 0)
+        |        $display("ucie-q %m t=%0.2f enq=%0d deq=%0d occ=%0d..%0d res=%0.2f/%0.2f/%0.2f slips=%0d",
+        |          $realtime, n_enq, n_deq, occ_min, occ_max,
+        |          res_min, n_deq == 0 ? 0.0 : res_sum / n_deq, res_max, slips);
+        |      win_start = $realtime;
+        |      n_enq = 0; n_deq = 0; slips = 0; res_sum = 0; res_min = 0; res_max = 0;
+        |      occ_min = q.size(); occ_max = q.size();
+        |    end
+        |  end
+        |endmodule
+        |""".stripMargin + modules.map(binds).mkString
+    )
+  )
+}
 
 /** Sim-only probe of the harness memory (FastRAM's TL->AXI4 port, i.e. below
   * serial TL): counts AXI read/write requests and data beats and prints them at
@@ -95,6 +178,53 @@ class IrisExperimentsSpec extends AnyFunSpec {
     }
     it("32KB L2 sized for a 64-cycle memory") {
       run("l2_32k_mem64_memmon", tapeoutWith(new WithExperimentSmallL2(16), new WithExperimentL2OuterLatency(64)))
+    }
+  }
+  // UCIe link latency profiling: IrisConfig(sim = true), as the IrisSpec UCIe
+  // tests use, plus the latency monitor. Its lines land in sim/simulation.out.
+  describe("Experiment (not tapeout): UCIe latency") {
+    def ucieRun(
+        name: String,
+        nChips: Int,
+        binary: String,
+        digitalFreqMHz: Int = 500,
+        ucieBypassFreqMHz: Double = 8000
+    ): Unit = {
+      implicit val p: Parameters =
+        new Config(new WithExperimentUcieLatencyMonitor ++ new IrisConfig(sim = true))
+      val routing = p(ChipletRoutingKey).get.routerParams
+      val chipIdReg = routing.tableAddress + routing.tableEntries * 32
+      Utils.simulateTopWithBinaries(
+        Utils.buildRoot / s"Experiment_$name",
+        nChips = nChips,
+        binaryPaths = Seq(Utils.root / "software" / binary),
+        plusArgs = (1 to nChips).map(id => Seq(f"+init_write=0x$chipIdReg%08x:0x$id%08x")),
+        fast = true,
+        // Iris's two links, `moduleId` 0 and 1.
+        extraSources = UcieQueueProbe.sources(Seq("UcieTL", "UcieTL_1")),
+        digitalFreqMHz = digitalFreqMHz,
+        ucieBypassFreqMHz = ucieBypassFreqMHz
+      )
+    }
+    // The UCIe controller owns the lanes.
+    it("controller loopback with latency monitor") {
+      ucieRun("ucie_latmon_digital_loopback", 1, "ucie-digital-loopback.riscv")
+    }
+    // The same with the chip at 1 GHz, at 16 GT/s and at 32 GT/s.
+    it("controller loopback at 1 GHz, 16 GT/s") {
+      ucieRun("ucie_latmon_digital_loopback_1g_16gt", 1, "ucie-digital-loopback.riscv",
+        digitalFreqMHz = 1000)
+    }
+    it("controller loopback at 1 GHz, 32 GT/s") {
+      ucieRun("ucie_latmon_digital_loopback_1g_32gt", 1, "ucie-digital-loopback.riscv",
+        digitalFreqMHz = 1000, ucieBypassFreqMHz = 16000)
+    }
+    // The raw TileLink mainband mode, for comparison.
+    it("tl loopback with latency monitor") {
+      ucieRun("ucie_latmon_loopback", 1, "ucie-loopback.riscv")
+    }
+    it("tl two-chip vec memcpy with latency monitor") {
+      ucieRun("ucie_latmon_vec_memcpy", 2, "ucie-vec-memcpy.riscv")
     }
   }
 }
