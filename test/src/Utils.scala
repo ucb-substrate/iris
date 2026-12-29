@@ -130,6 +130,11 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
     *   simulated time after which the test fails. The default, 1 s, would take
     *   weeks to reach. Tests that wait on a UCIe link set two to three times
     *   what they take, so a dead link fails instead of hanging.
+    * @param bumpClocks
+    *   when the board drives each UCIe link's clock bumps, by (chip, link)
+    *   ([[TestHarness]]).
+    * @param chipResetReleaseUs
+    *   per chip, how long after the host the chip leaves reset ([[TestHarness]]).
     */
   def simulateTopWithBinaries(
       workDir: Path,
@@ -150,7 +155,9 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
       // Each chip's config, for chips built differently. Empty: all from `p`.
       chipParams: Seq[Parameters] = Seq.empty,
       ltsmMonitor: Boolean = false,
-      defines: Seq[String] = Seq.empty
+      defines: Seq[String] = Seq.empty,
+      bumpClocks: (Int, Int) => UcieBumpClocks = (_, _) => UcieBumpClocks(),
+      chipResetReleaseUs: Seq[Double] = Seq.empty
   )(implicit p: Parameters): Path = {
     binaryPaths.zipWithIndex.foreach { case (path, i) =>
       assert(
@@ -181,7 +188,9 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
         ucieBypassFreqMHz,
         timeoutUs,
         chipParams,
-        ltsmMonitor
+        ltsmMonitor,
+        bumpClocks,
+        chipResetReleaseUs
       ),
       args = Array(
         "--target-dir",
