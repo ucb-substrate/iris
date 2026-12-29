@@ -92,13 +92,23 @@ There are three ways in:
   - an access to an unmapped address;
   - an access to a remote address (the off-chip range at `0x8_0000_0000`)
     while the link isn't carrying TileLink.
-- A hung UCIe access blocks the control bus (inferred from the bus structure): both links'
-  registers, the router table and chip ID, the clock divider, CLINT, PLIC, the boot ROM, the debug
-  module's hart-facing ROM, and the periphery bus with the UART. TSI and JTAG system-bus access can
-  still reach memory.
-- JTAG can't reset the chip: IrisTop doesn't use the debug module's `ndreset`.
-  **Only `reset` recovers.** Set up the bench so the host can drive
-  Iris's reset pin.
+- A hung access to a link's PhyTest or controller window blocks that link's whole register port,
+  its `UcieClkRegs` included: later requests to the link queue behind it, so neither its clock
+  meters nor the clock and reset controls that would fix it can be reached. The rest of the control
+  bus keeps working. With one read stuck on link 0, the CLINT, clock divider, tile gates, router
+  table, boot ROM, UART and link 1's three windows all answered; with a second read stuck behind
+  it, the CLINT, divider, router table and link 1 still did (both simulated). The control bus has
+  one input, so it stops once about four requests to the stuck link fill the port's buffers
+  (inferred).
+- A hung remote access blocks the chiplet router, so remote accesses through both links, and the
+  agent that made it. The link's register port still answers (inferred).
+- Nothing times a request out, the host's TSI read included.
+- If the stuck access is to a window whose clock is a bump clock the bench has not started, and
+  `UCIE_RST` was already 0, starting that clock completes it with no reset. In every other case
+  (`UCIE_RST` = 1, a clock gate shut, a source on a PLL that is off) only reset recovers.
+- JTAG can't reset the chip: IrisTop doesn't use the debug module's `ndreset`. Reset the chip's
+  `reset` pin **and** the host's serial-TL endpoint: a chip-only reset loses the host's request in
+  flight. Set up the bench so the host can drive both.
 - Rules:
   - Only one agent touches a link at a time. Halt the cores before poking UCIe registers from TSI
     or JTAG.
@@ -121,10 +131,16 @@ Each link has its own PHY clock bumps, under `c2c_uciek.phy`.
 
 Chip-level clock pins are separate from the UCIe ones:
 - `clock` feeds every SoC clock group through the programmable `TLClockDivider`, including the
-  UCIe chip clock.
-- `serial_tl.clock_in` clocks the serial TileLink port.
-- `jtag.TCK` clocks JTAG.
-- `clock_tap` is an output tapping an SoC clock, not a UCIe clock.
+  UCIe chip clock. The UART's reset divisor, `mtime` (a tick every 1000 uncore cycles) and the
+  clock meters' `PT_CHIP_MHZ` assume 500 MHz.
+- The uncore divider (`0x120000`) divides the UCIe chip clock too. Keep it at 0 (undivided) while
+  a link is in use: the clock meters count against the chip clock and read high by the divide
+  ratio, and TileLink over UCIe needs the chip clock faster than the packet clock.
+- `serial_tl.clock_in` clocks the serial TileLink port both ways: the chip sends on it too
+  (`serial_tl.clock_out` is `clock_in` passed through), so nothing comes back without it.
+- `jtag.TCK` clocks JTAG. IrisTop's JTAG port has no TRST: reset the TAP with TMS.
+- `clock_tap` is `clock` through its own divider (`0x120010`). It shows neither the divided uncore
+  or tile clocks nor any UCIe clock. For those, use the clock meters and the debug-mux bumps.
 
 **Bench notes for Iris:**
 - At the reset clocking, supply `bypassClk`, `digitalBypassClk` and `sidebandBypassClk` on every
@@ -196,9 +212,14 @@ track and the forwarded clock have their own bumps.
     PhyTest, and needs both links working.
   - `software/ucie-digital-loopback.c` runs `setup_ucie_digital` on both links, which trains the
     UCIe controller (its aligner finds the RX word boundary by itself, so no PhyTest run comes
-    first). It spins forever if link training never completes. On the harness both links train
+    first). If a link never trains, it gives up waiting after a few seconds and goes on to remote
+    accesses, which then hang. On the harness both links train
     and carry remote reads and writes.
   - Neither is a first-silicon program.
+  - `software/ucie-two-chip-bringup.c` is: each chip's Rocket hart brings up both links between two
+    chips on the PLLs, with software training, and checks traffic. It keeps the forwarded clock
+    running through training (`UCIE_TX_CLK_DIRECT`), so any ÷4 divider power-up state trains at its
+    fixed phase, and it goes on serving the trainer for a partner that starts a few seconds late.
   - The PhyTest programs `software/phytest-loopback.c`, `phytest-clocks.c` and `phytest-two-chip.c`
     (shared helpers in `software/phytest.h`) are in section 7.
 
