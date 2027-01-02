@@ -34,7 +34,8 @@ object GenUcieHeader {
     // the offsets are relative to each port's own MMIO base, the moduleId only
     // names modules, and the other two are physical design. Nor do
     // `hasTxDebugLane`, the PSIJ macros and the ZQ calibration: a port without
-    // one keeps its registers' slots, holding nothing.
+    // one keeps its registers' slots, holding nothing. The interrupts
+    // are off because no PLIC is connected here, and they add no registers.
     val canonical = ports.map(
       _.copy(
         address = ports.head.address,
@@ -44,13 +45,14 @@ object GenUcieHeader {
         hasTxDebugLane = true,
         psijTrackerLane = ports.flatMap(_.psijTrackerLane).headOption,
         hasPsijPll = ports.exists(_.hasPsijPll),
-        hasZqCal = ports.exists(_.hasZqCal)
+        hasZqCal = ports.exists(_.hasZqCal),
+        includeInterrupts = false
       )
     )
     require(
       canonical.forall(_ == canonical.head),
       "UCIe ports must share a register layout, but their parameters differ " +
-        s"beyond address, moduleId, clock distribution, DCC controller, TX debug lane, PSIJ macros and ZQ calibration: ${canonical.distinct.mkString("\n")}"
+        s"beyond address, moduleId, clock distribution, DCC controller, TX debug lane, PSIJ macros, ZQ calibration and interrupts: ${canonical.distinct.mkString("\n")}"
     )
     // Rendered with the lane, the PSIJ macros and the ZQ calibration, so their
     // registers come out as real ones; on a port without one they read 0 and

@@ -29,7 +29,7 @@ import java.nio.file.Paths
 import os.RelPath
 import os.Path
 import chisel3.experimental.dataview._
-import edu.berkeley.cs.uciedigital.tilelink.{UcieAXI4Protocol, UcieProtocolFactory}
+import edu.berkeley.cs.uciedigital.tilelink.{UcieAXI4Protocol, UcieBumpsIO, UcieProtocolFactory}
 
 class ClockSourceIO extends Bundle {
   val power = Input(Bool())
@@ -210,7 +210,8 @@ class SimTop(
     chipParams: Seq[Parameters] = Seq.empty,
     ltsmMonitor: Boolean = false,
     bumpClocks: (Int, Int) => UcieBumpClocks = (_, _) => UcieBumpClocks(),
-    chipResetReleaseUs: Seq[Double] = Seq.empty
+    chipResetReleaseUs: Seq[Double] = Seq.empty,
+    joinPorts: Boolean = false
 )(implicit
     p: Parameters
 ) extends RawModule {
@@ -227,7 +228,8 @@ class SimTop(
       ucieBypassFreqMHz,
       chipParams,
       bumpClocks,
-      chipResetReleaseUs
+      chipResetReleaseUs,
+      joinPorts
     )
   )
   if (memTrafficMonitor) Module(new MemTrafficMonitor)
@@ -293,6 +295,31 @@ class TestDriver(timeoutUs: Long)
   )
 }
 
+/** Inverts its input for one UI at 16 GT/s after each falling edge of
+  * `trigger`. An undriven input stays undriven.
+  */
+class ValidGlitch extends BlackBox with HasBlackBoxInline {
+  val io = IO(new Bundle {
+    val trigger = Input(Bool())
+    val in = Input(Bool())
+    val out = Output(Bool())
+  })
+  setInline(
+    "ValidGlitch.sv",
+    """module ValidGlitch(input trigger, input in, output out);
+      |  timeunit 1ns/1fs;
+      |  localparam real UI_NS = 0.0625; // 16 GT/s
+      |  bit flip = 0;
+      |  always @(negedge trigger) begin
+      |    flip = 1;
+      |    #UI_NS flip = 0;
+      |  end
+      |  assign out = flip ? ~in : in;
+      |endmodule
+      |""".stripMargin
+  )
+}
+
 /** @param serialTLFreqMHz
   *   clock for the serial-TL link and the off-chip memory model behind it. None
   *   keeps the link on the 500 MHz chip clock; on silicon it is an external
@@ -310,6 +337,11 @@ class TestDriver(timeoutUs: Long)
   *   released, in us. The host side (TSI, memory, JTAG, UART) leaves reset at
   *   the harness reset, as a bench host that is up before the chip. Empty or
   *   0 releases the chip with the host.
+  * @param joinPorts
+  *   connects the two UCIe ports of a single chip to each other, so one
+  *   program controls both ends of the link. To test framing errors, the
+  *   program writes to the UART, and [[ValidGlitch]] then inverts the Valid
+  *   Lane at both ends for one UI.
   */
 class TestHarness(
     nChips: Int,
@@ -323,10 +355,12 @@ class TestHarness(
     ucieBypassFreqMHz: Double = 8000,
     chipParams: Seq[Parameters] = Seq.empty,
     bumpClocks: (Int, Int) => UcieBumpClocks = (_, _) => UcieBumpClocks(),
-    chipResetReleaseUs: Seq[Double] = Seq.empty
+    chipResetReleaseUs: Seq[Double] = Seq.empty,
+    joinPorts: Boolean = false
 )(implicit
     p: Parameters
 ) extends RawModule {
+  require(!joinPorts || nChips == 1, "joinPorts wires the two ports of a single chip")
   require(nChips >= 1, s"nChips must be at least 1, got $nChips")
   if (fast) {
     require(binaryPaths.length == 1,
@@ -377,6 +411,7 @@ class TestHarness(
     )
 
   val chipSuccesses = WireInit(VecInit(Seq.fill(nChips)(false.B)))
+  val uartTxd = WireDefault(true.B)
 
   def connectChip(binaryPath: Path, plusArgs: Seq[String], chipId: Int)(implicit p: Parameters): Seq[ChipletIO] = {
     val allPlusArgs = if (fast) plusArgs :+ s"+loadmem=${binaryPath.toString}" else plusArgs
@@ -395,6 +430,7 @@ class TestHarness(
     val div =
       (digitalFreqMHz.toDouble * 1000000 / chiptop.uart.c.initBaudRate.toDouble).toInt
     UARTAdapter.connect(Seq(chiptop.uart), div, false)
+    if (joinPorts) uartTxd := chiptop.uart.txd
 
     val dtm_success = WireInit(false.B)
     val jtag_wire = Wire(new JTAGIO)
@@ -501,7 +537,16 @@ class TestHarness(
     def connectRingLink(a: Seq[ChipletIO], b: Seq[ChipletIO]): Unit = {
       a(1).connect(b(0))  // ucie1  <-> ucie0
     }
-    if (nChips == 1) {
+    if (joinPorts) {
+      val Seq(ucie0: UcieBumpsIO, ucie1: UcieBumpsIO) = chips(0)
+      ucie0.connect(ucie1)
+      Seq(ucie0 -> ucie1, ucie1 -> ucie0).foreach { case (receiver, sender) =>
+        val glitch = Module(new ValidGlitch)
+        glitch.io.trigger := uartTxd
+        glitch.io.in := sender.phy.txValid
+        receiver.phy.rxValid := glitch.io.out
+      }
+    } else if (nChips == 1) {
       chips(0).foreach(_.loopback)
     } else {
       for (i <- 0 until nChips) {
@@ -761,6 +806,20 @@ class IrisSpec extends AnyFunSpec {
         // traffic the program checks afterwards holds the phase it settles on.
         defines = Seq("RX_APERTURE_RANDOM")
       )
+    }
+
+    it("should take each UCIe interrupt of both links") {
+      implicit val p = new IrisConfig(sim = true)
+      val simLog = Utils.simulateTopWithBinaries(
+        Utils.buildRoot / "Iris_should_take_each_UCIe_interrupt",
+        nChips = 1,
+        binaryPaths = Seq(Utils.root / "software/ucie-irq.riscv"),
+        fast = true,
+        timeoutUs = 6000,
+        joinPorts = true,
+        defines = Seq("RX_APERTURE_RANDOM")
+      )
+      Utils.assertLogContains(simLog, "UCIe interrupts passed")
     }
 
     it("should bring up both UCIe links between two chips from the Rocket cores") {

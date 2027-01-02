@@ -29,6 +29,7 @@ import freechips.rocketchip.subsystem._
 import freechips.rocketchip.prci._
 import freechips.rocketchip.devices.debug._
 import freechips.rocketchip.devices.tilelink.BootROMLocated
+import freechips.rocketchip.interrupts._
 import freechips.rocketchip.tilelink.{TLBuffer, TLFragmenter, TLWidthWidget}
 import edu.berkeley.cs.uciedigital.tilelink.{UcieChipletLink, UcieDmaProtocol, UcieTLProtocol}
 import freechips.rocketchip.util._
@@ -54,6 +55,20 @@ class IrisSystem(implicit p: Parameters)
     with edu.berkeley.cs.chippy.clocking.HasChippyPRCI
     with constellation.soc.CanHaveGlobalNoC {
   Espresso.requireOnPath()
+
+  // Connects the interrupts of each UCIe link to the PLIC. A register on the
+  // sideband clock removes glitches before the interrupts are synchronized to
+  // the interrupt bus clock. Its reset is asynchronous and works without the
+  // sideband clock.
+  for {
+    ports <- d2d_ports.toSeq
+    link <- ports.collect { case link: UcieChipletLink => link }
+    ucie <- link.ucieTL
+    irqs <- ucie.intNode
+  } {
+    val xing = ucie.controller.crossOut(irqs)(ValName(s"${link.name}_irq"))
+    ibus { ibus.fromSync := xing(AsynchronousCrossing()) }
+  }
 }
 
 /** Constellation's route computers minimize their routing tables with Chisel's
@@ -653,6 +668,7 @@ class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500
               numLanes = 16,
               queueParams = AsyncQueueParams(depth = 16),
               includeDefaultModels = true,
+              includeInterrupts = true,
               sim = sim,
               managerBuffer = BufferParams.default,
               hasTxDebugLane = false,
@@ -666,6 +682,7 @@ class IrisConfig(sim: Boolean = false, noc: Boolean = true, busMHz: Double = 500
               numLanes = 16,
               queueParams = AsyncQueueParams(depth = 16),
               includeDefaultModels = true,
+              includeInterrupts = true,
               sim = sim,
               moduleId = 1,
               managerBuffer = BufferParams.default,

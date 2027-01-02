@@ -135,6 +135,9 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
     *   ([[TestHarness]]).
     * @param chipResetReleaseUs
     *   per chip, how long after the host the chip leaves reset ([[TestHarness]]).
+    * @param joinPorts
+    *   connects the two UCIe ports of a single chip to each other
+    *   ([[TestHarness]]).
     */
   def simulateTopWithBinaries(
       workDir: Path,
@@ -157,7 +160,8 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
       ltsmMonitor: Boolean = false,
       defines: Seq[String] = Seq.empty,
       bumpClocks: (Int, Int) => UcieBumpClocks = (_, _) => UcieBumpClocks(),
-      chipResetReleaseUs: Seq[Double] = Seq.empty
+      chipResetReleaseUs: Seq[Double] = Seq.empty,
+      joinPorts: Boolean = false
   )(implicit p: Parameters): Path = {
     binaryPaths.zipWithIndex.foreach { case (path, i) =>
       assert(
@@ -190,7 +194,8 @@ script -e -f -c "./simulation +permissive +vcs+thread+16 +dramsim +dramsim_ini_d
         chipParams,
         ltsmMonitor,
         bumpClocks,
-        chipResetReleaseUs
+        chipResetReleaseUs,
+        joinPorts
       ),
       args = Array(
         "--target-dir",
