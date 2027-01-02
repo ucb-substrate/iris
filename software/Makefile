@@ -37,7 +37,7 @@ VEC_ARCHFLAGS = -march=rv64gcv_zfh_zvfh -mabi=$(ABI)
 CFLAGS  = -std=gnu99 -O2 -fno-common -fno-builtin-printf -Wall -specs=htif_nano.specs -Iinclude
 LDFLAGS = -specs=htif_nano.specs
 
-PROGRAMS = hello hello0 hello1 router router-miss ring-hello ucie-loopback ucie-digital-loopback tacit-always tacit-dma ucie-vec-memcpy multihart-vec-amo shuttle-store-probe rocket-vfp clock-div clock-gate ucie-dead-clock phytest-loopback phytest-clocks phytest-norefclk phytest-two-chip ucie-two-chip-bringup ucie-dma-axi
+PROGRAMS = hello hello0 hello1 router router-miss ring-hello ucie-loopback ucie-digital-loopback tacit-always tacit-dma ucie-vec-memcpy multihart-vec-amo shuttle-store-probe rocket-vfp clock-div clock-gate ucie-dead-clock phytest-loopback phytest-clocks phytest-norefclk phytest-two-chip ucie-two-chip-bringup ucie-dma-axi ucie-irq
 
 .DEFAULT_GOAL := default
 
@@ -57,6 +57,8 @@ PROGRAMS = hello hello0 hello1 router router-miss ring-hello ucie-loopback ucie-
 # The PhyTest programs share their helpers through a header. Not ucie.h,
 # which is phony: naming it would regenerate it on every build.
 phytest-loopback.o phytest-clocks.o phytest-norefclk.o phytest-two-chip.o: phytest.h
+
+ucie-irq.o: ucie_irq.h
 
 ucie-vec-memcpy.o: ucie-vec-memcpy.c
 	$(GCC) $(CFLAGS) $(VEC_ARCHFLAGS) -c $< -o $@
