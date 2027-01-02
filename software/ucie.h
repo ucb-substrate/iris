@@ -262,6 +262,14 @@
 #define UCIE_PARTNER_EYE_LEFT 0x707cULL
 #define UCIE_RECAL_RX_ENABLE 0x7044ULL
 #define UCIE_RECAL_RX_BUSY 0x7048ULL
+#define UCIE_HANDSHAKE_TIMEOUT_CYCLES 0x7080ULL
+#define UCIE_RESET_MIN_CYCLES 0x7084ULL
+#define UCIE_LINK_ERROR_MIN_CYCLES 0x7088ULL
+#define UCIE_ADAPTER_TIMEOUT_CYCLES 0x708cULL
+#define UCIE_SB_FAULT_ROUTE_ADAPTER 0x7090ULL
+#define UCIE_PART_CAP_RSVD 0x7098ULL
+#define UCIE_TX_WORDS_IN_PHY 0x70a0ULL
+#define UCIE_CHIP_VENDOR_ID 0x70b0ULL
 #define UCIE_PROTO_LINK_RESET 0x8010ULL
 #define UCIE_PL_ERROR_RECEIVED 0x8014ULL
 #define UCIE_PL_ERROR_RECEIVED_MASK 0x8018ULL
@@ -1834,8 +1842,13 @@ static inline void set_strobe_in_active(uintptr_t base, uint64_t words) {
   }
   {
     uint64_t phy;
+    phy = reg_read64(base + UCIE_PART_CAP_RSVD);
+    reg_write64(base + UCIE_PART_CAP_RSVD, phy & ~0x1800ULL);
+  }
+  {
+    uint64_t phy;
     phy = reg_read64(base + UCIE_PHY_CAP_RSVD);
-    reg_write64(base + UCIE_PHY_CAP_RSVD, phy & ~0x2000001800ULL);
+    reg_write64(base + UCIE_PHY_CAP_RSVD, phy & ~0x2000000000ULL);
   }
 }
 static inline void set_tx_clk_park_low(uintptr_t base, uint64_t on) {
